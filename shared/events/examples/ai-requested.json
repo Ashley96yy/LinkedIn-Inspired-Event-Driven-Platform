@@ -1,0 +1,19 @@
+{
+  "event_type": "ai.requested",
+  "trace_id": "a1b2c3d4-0008-4000-8000-000000000008",
+  "timestamp": "2026-04-10T17:00:00Z",
+  "actor_id": "recruiter-uuid-0007",
+  "entity": {
+    "entity_type": "ai_task",
+    "entity_id": "task-uuid-0400"
+  },
+  "payload": {
+    "task_type": "candidate_shortlist_outreach",
+    "job_id": "job-uuid-0042",
+    "constraints": {
+      "target_candidate_count": 10,
+      "location_preference": "California"
+    }
+  },
+  "idempotency_key": "idem-uuid-ai-requested-0400"
+}

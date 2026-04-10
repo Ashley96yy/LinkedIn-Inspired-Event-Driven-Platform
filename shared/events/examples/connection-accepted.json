@@ -1,0 +1,16 @@
+{
+  "event_type": "connection.accepted",
+  "trace_id": "a1b2c3d4-0007-4000-8000-000000000007",
+  "timestamp": "2026-04-10T12:30:00Z",
+  "actor_id": "member-uuid-0088",
+  "entity": {
+    "entity_type": "connection",
+    "entity_id": "conn-req-uuid-0300"
+  },
+  "payload": {
+    "requester_id": "member-uuid-0001",
+    "receiver_id": "member-uuid-0088",
+    "accepted_at": "2026-04-10T12:30:00Z"
+  },
+  "idempotency_key": "idem-uuid-conn-accepted-0300"
+}

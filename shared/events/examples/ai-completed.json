@@ -1,0 +1,21 @@
+{
+  "event_type": "ai.completed",
+  "trace_id": "a1b2c3d4-0008-4000-8000-000000000008",
+  "timestamp": "2026-04-10T17:01:15Z",
+  "actor_id": "system",
+  "entity": {
+    "entity_type": "ai_task",
+    "entity_id": "task-uuid-0400"
+  },
+  "payload": {
+    "status": "awaiting_approval",
+    "current_step": "outreach_draft_generated",
+    "shortlist_count": 10,
+    "steps_completed": [
+      "resume_parser_completed",
+      "matching_completed",
+      "outreach_draft_generated"
+    ]
+  },
+  "idempotency_key": "idem-uuid-ai-completed-0400"
+}
