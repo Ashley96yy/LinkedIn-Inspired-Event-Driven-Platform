@@ -3,6 +3,7 @@ shared/kafka/producer.py
 Synchronous Kafka producer using confluent-kafka.
 Thread-safe — one instance per service is sufficient.
 """
+
 import json
 import logging
 from typing import Optional
@@ -17,10 +18,11 @@ logger = logging.getLogger(__name__)
 
 class KafkaPublishError(Exception):
     """Raised when a Kafka produce or flush fails. Caught by service handlers to return KAFKA_PUBLISH_FAILED."""
+
     def __init__(self, topic: str, event_type: str, cause: Exception):
-        self.topic      = topic
+        self.topic = topic
         self.event_type = event_type
-        self.cause      = cause
+        self.cause = cause
         super().__init__(f"Failed to publish '{event_type}' to '{topic}': {cause}")
 
 
@@ -50,8 +52,12 @@ class KafkaProducer:
             self._last_error = KafkaException(err)
             logger.error("Delivery failed for topic %s: %s", msg.topic(), err)
         else:
-            logger.debug("Delivered to %s [%s] @ offset %s",
-                         msg.topic(), msg.partition(), msg.offset())
+            logger.debug(
+                "Delivered to %s [%s] @ offset %s",
+                msg.topic(),
+                msg.partition(),
+                msg.offset(),
+            )
 
     def produce_event(
         self,
@@ -90,8 +96,11 @@ class KafkaProducer:
             )
             remaining = self._producer.flush(timeout=5.0)
             if remaining > 0:
-                raise KafkaPublishError(topic, event_type,
-                                        TimeoutError(f"{remaining} message(s) not delivered within 5s"))
+                raise KafkaPublishError(
+                    topic,
+                    event_type,
+                    TimeoutError(f"{remaining} message(s) not delivered within 5s"),
+                )
             if self._last_error:
                 raise KafkaPublishError(topic, event_type, self._last_error)
 
@@ -100,7 +109,9 @@ class KafkaProducer:
         except Exception as e:
             raise KafkaPublishError(topic, event_type, e) from e
 
-        logger.info("Published %s to %s trace=%s", event_type, topic, envelope["trace_id"])
+        logger.info(
+            "Published %s to %s trace=%s", event_type, topic, envelope["trace_id"]
+        )
         return envelope
 
     def close(self):

@@ -5,6 +5,7 @@ Creates all 9 Kafka topics on startup. Idempotent — skips existing topics.
 Usage:
     python -m shared.kafka.topic_setup
 """
+
 import logging
 from confluent_kafka.admin import AdminClient, NewTopic
 from confluent_kafka.error import KafkaException
@@ -15,15 +16,15 @@ logger = logging.getLogger(__name__)
 
 # topic_name → (partitions, notes)
 TOPICS = {
-    "job.viewed":                   (3, "High volume — analytics clickstream"),
-    "job.saved":                    (1, "Low volume"),
-    "application.submitted":        (3, "Medium volume — order per job_id matters"),
-    "application.status.updated":   (1, "Low volume"),
-    "message.sent":                 (3, "High volume — real-time messaging"),
-    "connection.requested":         (1, "Low volume"),
-    "connection.accepted":          (1, "Low volume"),
-    "ai.requests":                  (1, "Sequential AI processing — keep ordered"),
-    "ai.results":                   (1, "Sequential AI results"),
+    "job.viewed": (3, "High volume — analytics clickstream"),
+    "job.saved": (1, "Low volume"),
+    "application.submitted": (3, "Medium volume — order per job_id matters"),
+    "application.status.updated": (1, "Low volume"),
+    "message.sent": (3, "High volume — real-time messaging"),
+    "connection.requested": (1, "Low volume"),
+    "connection.accepted": (1, "Low volume"),
+    "ai.requests": (1, "Sequential AI processing — keep ordered"),
+    "ai.results": (1, "Sequential AI results"),
 }
 
 REPLICATION_FACTOR = 1  # single broker in dev

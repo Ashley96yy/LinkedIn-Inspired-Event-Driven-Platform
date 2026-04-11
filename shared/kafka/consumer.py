@@ -3,6 +3,7 @@ shared/kafka/consumer.py
 Blocking Kafka consumer with manual offset commit, idempotency checking,
 retry logic (up to 3 attempts), and dead-letter queue routing.
 """
+
 import json
 import logging
 import signal
@@ -52,32 +53,34 @@ class KafkaConsumer:
         handler: Callable[[dict, any], None],
         config: Optional[dict] = None,
     ):
-        self.topics   = topics
+        self.topics = topics
         self.group_id = group_id
-        self.handler  = handler
+        self.handler = handler
         self._running = False
         self._retry_counts: dict = {}  # message key → retry count
 
         kafka_conf = {
             **(config or KAFKA_CONFIG),
-            "group.id":               group_id,
-            "enable.auto.commit":     False,
-            "auto.offset.reset":      "earliest",
-            "max.poll.interval.ms":   300000,
+            "group.id": group_id,
+            "enable.auto.commit": False,
+            "auto.offset.reset": "earliest",
+            "max.poll.interval.ms": 300000,
         }
-        self._consumer  = ConfluentConsumer(kafka_conf)
+        self._consumer = ConfluentConsumer(kafka_conf)
         self._dlq_producer = KafkaProducer()
-        self._mysql_conn   = mysql.connector.connect(**MYSQL_CONFIG)
+        self._mysql_conn = mysql.connector.connect(**MYSQL_CONFIG)
 
         # Graceful shutdown on SIGINT / SIGTERM
-        signal.signal(signal.SIGINT,  lambda s, f: self.shutdown())
+        signal.signal(signal.SIGINT, lambda s, f: self.shutdown())
         signal.signal(signal.SIGTERM, lambda s, f: self.shutdown())
 
     def run(self) -> None:
         """Start the blocking poll loop. Exits cleanly on shutdown()."""
         self._running = True
         self._consumer.subscribe(self.topics)
-        logger.info("Consumer started — topics: %s group: %s", self.topics, self.group_id)
+        logger.info(
+            "Consumer started — topics: %s group: %s", self.topics, self.group_id
+        )
 
         while self._running:
             msg = self._consumer.poll(timeout=1.0)
@@ -103,13 +106,15 @@ class KafkaConsumer:
             event = json.loads(msg.value().decode("utf-8"))
             validate_envelope(event)
         except Exception as e:
-            logger.error("Invalid envelope, sending to DLQ. key=%s error=%s", msg_key, e)
+            logger.error(
+                "Invalid envelope, sending to DLQ. key=%s error=%s", msg_key, e
+            )
             self._send_to_dlq(msg, event={}, reason=str(e))
             self._consumer.commit(message=msg, asynchronous=False)
             return
 
         idempotency_key = event["idempotency_key"]
-        trace_id        = event["trace_id"]
+        trace_id = event["trace_id"]
 
         # Idempotency check
         if is_duplicate(idempotency_key, self._mysql_conn):
@@ -135,11 +140,18 @@ class KafkaConsumer:
             self._retry_counts[msg_key] = retries
 
             if retries < MAX_RETRIES:
-                logger.warning("Handler error (attempt %d/%d) trace=%s: %s",
-                               retries, MAX_RETRIES, trace_id, e)
+                logger.warning(
+                    "Handler error (attempt %d/%d) trace=%s: %s",
+                    retries,
+                    MAX_RETRIES,
+                    trace_id,
+                    e,
+                )
                 # Do NOT commit offset — Kafka will redeliver
             else:
-                logger.error("Max retries reached trace=%s, sending to DLQ: %s", trace_id, e)
+                logger.error(
+                    "Max retries reached trace=%s, sending to DLQ: %s", trace_id, e
+                )
                 self._send_to_dlq(msg, event, reason=str(e))
                 self._consumer.commit(message=msg, asynchronous=False)
                 self._retry_counts.pop(msg_key, None)
@@ -151,8 +163,10 @@ class KafkaConsumer:
             self._dlq_producer._producer.produce(
                 topic=dlq_topic,
                 value=msg.value(),  # forward original bytes
-                headers={"failure_reason": reason.encode("utf-8"),
-                         "trace_id": event.get("trace_id", "unknown").encode("utf-8")},
+                headers={
+                    "failure_reason": reason.encode("utf-8"),
+                    "trace_id": event.get("trace_id", "unknown").encode("utf-8"),
+                },
             )
             self._dlq_producer._producer.flush(timeout=5.0)
             logger.info("Sent to DLQ topic=%s", dlq_topic)

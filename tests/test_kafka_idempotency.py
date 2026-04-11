@@ -1,4 +1,5 @@
 """tests/test_kafka_idempotency.py"""
+
 from unittest.mock import MagicMock
 import mysql.connector
 

@@ -1,10 +1,13 @@
 """tests/test_kafka_envelope.py"""
+
 import pytest
 from datetime import datetime
 
 from shared.kafka.envelope import (
-    build_envelope, validate_envelope,
-    APPLICATION_SUBMITTED, REQUIRED_FIELDS,
+    build_envelope,
+    validate_envelope,
+    APPLICATION_SUBMITTED,
+    REQUIRED_FIELDS,
 )
 
 
@@ -19,26 +22,28 @@ def _valid_kwargs():
 
 
 def test_build_envelope_all_fields():
-    env = build_envelope(**_valid_kwargs(), trace_id="trace-001", idempotency_key="idem-001")
-    assert env["event_type"]                    == APPLICATION_SUBMITTED
-    assert env["trace_id"]                      == "trace-001"
-    assert env["idempotency_key"]               == "idem-001"
-    assert env["actor_id"]                      == "member-uuid-001"
-    assert env["entity"]["entity_type"]         == "application"
-    assert env["entity"]["entity_id"]           == "app-uuid-001"
-    assert env["payload"]["job_id"]             == "job-uuid-001"
+    env = build_envelope(
+        **_valid_kwargs(), trace_id="trace-001", idempotency_key="idem-001"
+    )
+    assert env["event_type"] == APPLICATION_SUBMITTED
+    assert env["trace_id"] == "trace-001"
+    assert env["idempotency_key"] == "idem-001"
+    assert env["actor_id"] == "member-uuid-001"
+    assert env["entity"]["entity_type"] == "application"
+    assert env["entity"]["entity_id"] == "app-uuid-001"
+    assert env["payload"]["job_id"] == "job-uuid-001"
 
 
 def test_build_envelope_auto_generates_ids():
     env = build_envelope(**_valid_kwargs())
-    assert env["trace_id"] and len(env["trace_id"]) == 36      # UUID format
+    assert env["trace_id"] and len(env["trace_id"]) == 36  # UUID format
     assert env["idempotency_key"] and len(env["idempotency_key"]) == 36
 
 
 def test_build_envelope_auto_generates_unique_ids():
     env1 = build_envelope(**_valid_kwargs())
     env2 = build_envelope(**_valid_kwargs())
-    assert env1["trace_id"]        != env2["trace_id"]
+    assert env1["trace_id"] != env2["trace_id"]
     assert env1["idempotency_key"] != env2["idempotency_key"]
 
 

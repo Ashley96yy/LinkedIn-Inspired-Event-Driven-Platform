@@ -1,4 +1,5 @@
 """tests/test_kafka_consumer.py"""
+
 import json
 import pytest
 from unittest.mock import MagicMock, patch
@@ -21,21 +22,24 @@ def _make_envelope(**overrides):
 
 def _make_msg(envelope: dict, topic="application.submitted", error=None):
     msg = MagicMock()
-    msg.value.return_value  = json.dumps(envelope).encode("utf-8")
-    msg.topic.return_value  = topic
+    msg.value.return_value = json.dumps(envelope).encode("utf-8")
+    msg.topic.return_value = topic
     msg.partition.return_value = 0
-    msg.offset.return_value    = 42
-    msg.error.return_value  = error
+    msg.offset.return_value = 42
+    msg.error.return_value = error
     return msg
 
 
 @pytest.fixture
 def consumer_under_test():
     """Build a KafkaConsumer with all external deps mocked."""
-    with patch("shared.kafka.consumer.ConfluentConsumer") as mock_consumer_cls, \
-         patch("shared.kafka.consumer.KafkaProducer")     as mock_producer_cls, \
-         patch("shared.kafka.consumer.mysql.connector.connect") as mock_mysql, \
-         patch("shared.kafka.consumer.signal.signal"):
+    with patch("shared.kafka.consumer.ConfluentConsumer") as mock_consumer_cls, patch(
+        "shared.kafka.consumer.KafkaProducer"
+    ) as mock_producer_cls, patch(
+        "shared.kafka.consumer.mysql.connector.connect"
+    ) as mock_mysql, patch(
+        "shared.kafka.consumer.signal.signal"
+    ):
 
         mock_confluent = MagicMock()
         mock_consumer_cls.return_value = mock_confluent
@@ -55,9 +59,9 @@ def consumer_under_test():
             handler=handler,
         )
         c._mock_confluent = mock_confluent
-        c._mock_conn      = mock_conn
-        c._mock_producer  = mock_producer
-        c._handler        = handler
+        c._mock_conn = mock_conn
+        c._mock_producer = mock_producer
+        c._handler = handler
         yield c
 
 
@@ -68,8 +72,9 @@ def _run_one_message(consumer, msg):
 
 def test_consumer_calls_handler_on_valid_message(consumer_under_test):
     c = consumer_under_test
-    with patch("shared.kafka.consumer.is_duplicate", return_value=False), \
-         patch("shared.kafka.consumer.mark_processed"):
+    with patch("shared.kafka.consumer.is_duplicate", return_value=False), patch(
+        "shared.kafka.consumer.mark_processed"
+    ):
         msg = _make_msg(_make_envelope())
         _run_one_message(c, msg)
     c._handler.assert_called_once()
@@ -88,8 +93,9 @@ def test_consumer_skips_duplicate_idempotency_key(consumer_under_test):
 
 def test_consumer_commits_offset_after_success(consumer_under_test):
     c = consumer_under_test
-    with patch("shared.kafka.consumer.is_duplicate", return_value=False), \
-         patch("shared.kafka.consumer.mark_processed"):
+    with patch("shared.kafka.consumer.is_duplicate", return_value=False), patch(
+        "shared.kafka.consumer.mark_processed"
+    ):
         msg = _make_msg(_make_envelope())
         _run_one_message(c, msg)
     c._mock_confluent.commit.assert_called_once_with(message=msg, asynchronous=False)
@@ -99,8 +105,9 @@ def test_consumer_commits_offset_after_success(consumer_under_test):
 def test_consumer_does_not_commit_offset_on_handler_error(consumer_under_test):
     c = consumer_under_test
     c._handler.side_effect = ValueError("handler blew up")
-    with patch("shared.kafka.consumer.is_duplicate", return_value=False), \
-         patch("shared.kafka.consumer.mark_processed"):
+    with patch("shared.kafka.consumer.is_duplicate", return_value=False), patch(
+        "shared.kafka.consumer.mark_processed"
+    ):
         msg = _make_msg(_make_envelope())
         _run_one_message(c, msg)
     # Offset should NOT be committed on first failure (retry pending)
@@ -115,10 +122,12 @@ def test_consumer_sends_to_dlq_after_max_retries(consumer_under_test):
     msg = _make_msg(envelope)
     msg_key = "application.submitted-0-42"
 
-    with patch("shared.kafka.consumer.is_duplicate", return_value=False), \
-         patch("shared.kafka.consumer.mark_processed"):
+    with patch("shared.kafka.consumer.is_duplicate", return_value=False), patch(
+        "shared.kafka.consumer.mark_processed"
+    ):
         # Simulate MAX_RETRIES already reached
         from shared.kafka.consumer import MAX_RETRIES
+
         c._retry_counts[msg_key] = MAX_RETRIES - 1
         _run_one_message(c, msg)
 
