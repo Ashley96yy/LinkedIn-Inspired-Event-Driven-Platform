@@ -8,6 +8,13 @@ LinkedIn Distributed System. MongoDB collections (`events`,
 because they are not relational — see [db-justification.md](db-justification.md)
 for why they live in Mongo instead.
 
+> **Schema state:** this diagram reflects the post-`alter_schema.sql`
+> state of the database — i.e. the final shape after both
+> [schema.sql](../db/mysql/schema.sql) and
+> [alter_schema.sql](../db/mysql/alter_schema.sql) have been applied.
+> The `applications.status` enum is `submitted | reviewing | interview |
+> offer | rejected`, matching the API doc.
+
 GitHub renders Mermaid natively, so the diagram below should appear
 as a picture when this file is viewed on github.com.
 
@@ -19,23 +26,33 @@ erDiagram
         varchar password_hash
         varchar first_name
         varchar last_name
+        varchar phone
         varchar headline
         varchar location
         text about
         json experience
         json education
         json skills
+        varchar profile_photo_url
+        text resume_text
+        int connections_count
+        int profile_views
         timestamp created_at
         timestamp updated_at
     }
 
     RECRUITERS {
         varchar recruiter_id PK
+        varchar company_id
         varchar email UK
         varchar password_hash
         varchar first_name
         varchar last_name
+        varchar phone
         varchar company_name
+        varchar company_industry
+        varchar company_size
+        varchar role
         varchar company_website
         timestamp created_at
         timestamp updated_at
@@ -43,14 +60,22 @@ erDiagram
 
     JOBS {
         varchar job_id PK
+        varchar company_id
         varchar recruiter_id FK
         varchar title
         text description
+        varchar seniority_level
         varchar location
+        enum work_mode
+        varchar industry
+        json skills_required
         enum employment_type
         enum status
         decimal salary_min
         decimal salary_max
+        varchar salary_currency
+        int views_count
+        int applicants_count
         timestamp posted_at
         timestamp created_at
         timestamp updated_at
@@ -62,7 +87,10 @@ erDiagram
         varchar member_id FK
         enum status
         varchar resume_ref
+        text resume_text
         text cover_letter
+        json answers
+        varchar idempotency_key UK
         varchar submission_source
         timestamp created_at
         timestamp updated_at
@@ -107,5 +135,6 @@ erDiagram
   - `members.email`
   - `recruiters.email`
   - `applications (job_id, member_id)` — composite, prevents double-apply.
+  - `applications.idempotency_key` — consumer-side at-most-once guard for the Kafka `application.submitted` handler. A retry of the same envelope hits this UNIQUE and the insert is treated as a no-op.
   - `connections (member_a_id, member_b_id)` — composite, prevents duplicate friendships. Application layer stores the pair with `member_a_id < member_b_id`.
 - **Foreign keys** (`FK`): all on-delete-cascade so removing a recruiter cleanly removes their jobs/applications, and removing a member cleanly removes their applications and connections. This matches the "right to be forgotten" flow the team agreed on.

@@ -118,11 +118,25 @@ and the consumer treats that as "already processed."
 | `idx_applications_member_id (member_id)` | `applications` | Member dashboard: "show me every job I've applied to". |
 | `idx_connection_requests_requester_receiver (requester_id, receiver_id)` | `connection_requests` | Dedupe check before creating a new request — "have I already invited this person?" |
 | `idx_jobs_recruiter_id (recruiter_id)` | `jobs` | Recruiter dashboard: "show me every job I've posted". |
+| `idx_jobs_industry (industry)` | `jobs` | Member-facing industry filter on the job search page ("show me Finance roles"). Added in `alter_schema.sql` alongside the `industry` column. |
+| `idx_jobs_work_mode (work_mode)` | `jobs` | Member-facing remote/hybrid/onsite filter ("remote only"). Added in `alter_schema.sql` alongside the `work_mode` enum column. |
 
-PKs and UNIQUE constraints are defined in `schema.sql` and already
-create their own indexes (`members.email`,
-`applications (job_id, member_id)`, etc.) so they are not repeated
-in `indexes.sql`.
+PKs and UNIQUE constraints are defined in `schema.sql` / `alter_schema.sql`
+and already create their own indexes (`members.email`,
+`applications (job_id, member_id)`, `applications.idempotency_key`, etc.)
+so they are not repeated in `indexes.sql`.
+
+### Why `applications.idempotency_key` is UNIQUE
+
+The Kafka `application.submitted` consumer inserts one row into
+`applications` per envelope it processes. If the consumer crashes
+after the DB write but before committing the Kafka offset, the same
+envelope will be redelivered. The `UNIQUE` constraint on
+`applications.idempotency_key` (added in `alter_schema.sql`) means the
+retry's insert fails with a duplicate-key error, which the consumer
+catches and treats as "already processed" — giving us at-most-once DB
+effects on top of at-least-once Kafka delivery. This is the same
+pattern used on `events.idempotency_key` in MongoDB (see §2).
 
 ### MongoDB — `db/mongo/init.js`
 

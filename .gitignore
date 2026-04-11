@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------------
+# LinkedIn Distributed System — .gitignore
+# ---------------------------------------------------------------------
+
+# Kaggle CSVs used by db/seed/data_loader.py — large (~550 MB total),
+# must not be committed. Each dev downloads them locally per the
+# instructions in db/seed/README.md.
+db/seed/data/*.csv
+db/seed/data/*.zip
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+.Python
+*.egg-info/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
+
+# Local env overrides
+.env
+.env.local
