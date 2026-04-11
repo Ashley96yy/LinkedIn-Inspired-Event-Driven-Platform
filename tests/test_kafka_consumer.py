@@ -1,7 +1,7 @@
 """tests/test_kafka_consumer.py"""
 import json
 import pytest
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 from shared.kafka.envelope import build_envelope, APPLICATION_SUBMITTED
 
@@ -113,7 +113,7 @@ def test_consumer_sends_to_dlq_after_max_retries(consumer_under_test):
     c._handler.side_effect = ValueError("persistent failure")
     envelope = _make_envelope(idempotency_key="idem-dlq-test")
     msg = _make_msg(envelope)
-    msg_key = f"application.submitted-0-42"
+    msg_key = "application.submitted-0-42"
 
     with patch("shared.kafka.consumer.is_duplicate", return_value=False), \
          patch("shared.kafka.consumer.mark_processed"):
