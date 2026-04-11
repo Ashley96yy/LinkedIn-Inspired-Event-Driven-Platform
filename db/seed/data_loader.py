@@ -34,89 +34,150 @@ random.seed(42)
 
 # ── Connection config (reads env vars, falls back to docker-compose defaults) ──
 MYSQL_CONFIG = {
-    "host":     os.getenv("MYSQL_HOST",     "127.0.0.1"),
-    "port":     int(os.getenv("MYSQL_PORT", "3306")),
-    "user":     os.getenv("MYSQL_USER",     "root"),
+    "host": os.getenv("MYSQL_HOST", "127.0.0.1"),
+    "port": int(os.getenv("MYSQL_PORT", "3306")),
+    "user": os.getenv("MYSQL_USER", "root"),
     "password": os.getenv("MYSQL_PASSWORD", "root"),
     "database": os.getenv("MYSQL_DATABASE", "linkedin_distributed_systems"),
 }
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
-MONGO_DB  = os.getenv("MONGO_DB",  "linkedin_distributed_systems")
+MONGO_DB = os.getenv("MONGO_DB", "linkedin_distributed_systems")
 
-DATA_DIR   = os.path.join(os.path.dirname(__file__), "data")
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 BATCH_SIZE = 500
 
 # Static bcrypt hash of "password123"
 PASSWORD_HASH = "$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW"
 
 SKILL_POOL = [
-    "Python", "Java", "SQL", "JavaScript", "TypeScript", "React", "Node.js",
-    "AWS", "Docker", "Kubernetes", "Kafka", "Redis", "MongoDB", "MySQL",
-    "Machine Learning", "Data Analysis", "Pandas", "Spark", "Airflow",
-    "FastAPI", "Django", "Flask", "REST APIs", "GraphQL", "Git",
-    "TensorFlow", "PyTorch", "Scikit-learn", "Excel", "Tableau", "Power BI",
+    "Python",
+    "Java",
+    "SQL",
+    "JavaScript",
+    "TypeScript",
+    "React",
+    "Node.js",
+    "AWS",
+    "Docker",
+    "Kubernetes",
+    "Kafka",
+    "Redis",
+    "MongoDB",
+    "MySQL",
+    "Machine Learning",
+    "Data Analysis",
+    "Pandas",
+    "Spark",
+    "Airflow",
+    "FastAPI",
+    "Django",
+    "Flask",
+    "REST APIs",
+    "GraphQL",
+    "Git",
+    "TensorFlow",
+    "PyTorch",
+    "Scikit-learn",
+    "Excel",
+    "Tableau",
+    "Power BI",
 ]
 
 SENIORITY_MAP = {
-    "entry level": "entry", "internship": "entry",
-    "mid-senior level": "mid", "associate": "mid",
-    "director": "director", "executive": "executive", "not applicable": "mid",
+    "entry level": "entry",
+    "internship": "entry",
+    "mid-senior level": "mid",
+    "associate": "mid",
+    "director": "director",
+    "executive": "executive",
+    "not applicable": "mid",
 }
 
 WORK_MODE_MAP = {
-    "remote": "remote", "on-site": "onsite", "onsite": "onsite",
-    "hybrid": "hybrid", "full-time": "onsite", "contract": "onsite",
-    "part-time": "onsite", "temporary": "onsite", "internship": "onsite",
-    "volunteer": "onsite", "other": "onsite",
+    "remote": "remote",
+    "on-site": "onsite",
+    "onsite": "onsite",
+    "hybrid": "hybrid",
+    "full-time": "onsite",
+    "contract": "onsite",
+    "part-time": "onsite",
+    "temporary": "onsite",
+    "internship": "onsite",
+    "volunteer": "onsite",
+    "other": "onsite",
 }
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
+
 def new_id():
     return str(uuid.uuid4())
+
 
 def batch_insert(cursor, sql, rows):
     """Insert rows in batches of BATCH_SIZE."""
     for i in range(0, len(rows), BATCH_SIZE):
-        cursor.executemany(sql, rows[i:i + BATCH_SIZE])
+        cursor.executemany(sql, rows[i : i + BATCH_SIZE])
     return len(rows)
 
+
 def random_past_ts(days=30):
-    return datetime.utcnow() - timedelta(days=random.randint(0, days),
-                                         hours=random.randint(0, 23))
+    return datetime.utcnow() - timedelta(
+        days=random.randint(0, days), hours=random.randint(0, 23)
+    )
+
 
 def rand_skills(n=None):
     n = n or random.randint(2, 7)
     return json.dumps(random.sample(SKILL_POOL, min(n, len(SKILL_POOL))))
 
+
 def rand_experience():
     entries = []
     for _ in range(random.randint(1, 3)):
-        entries.append({
-            "company": fake.company(),
-            "title":   fake.job(),
-            "years":   random.randint(1, 5),
-        })
+        entries.append(
+            {
+                "company": fake.company(),
+                "title": fake.job(),
+                "years": random.randint(1, 5),
+            }
+        )
     return json.dumps(entries)
 
+
 def rand_education():
-    degrees = ["BS Computer Science", "MS Data Analytics", "BS Information Technology",
-               "MBA", "MS Software Engineering", "BS Electrical Engineering"]
-    return json.dumps([{"school": fake.company() + " University",
-                        "degree": random.choice(degrees)}])
+    degrees = [
+        "BS Computer Science",
+        "MS Data Analytics",
+        "BS Information Technology",
+        "MBA",
+        "MS Software Engineering",
+        "BS Electrical Engineering",
+    ]
+    return json.dumps(
+        [{"school": fake.company() + " University", "degree": random.choice(degrees)}]
+    )
+
 
 def rand_location():
-    return json.dumps({"city": fake.city(), "state": fake.state_abbr(), "country": "USA"})
+    return json.dumps(
+        {"city": fake.city(), "state": fake.state_abbr(), "country": "USA"}
+    )
 
 
 # ── 1. RECRUITERS ──────────────────────────────────────────────────────────────
+
 
 def load_recruiters(cursor, postings_df):
     print("\n[1/7] Seeding recruiters...")
 
     # Extract unique companies from jobs dataset
-    companies = postings_df[["company_id", "company_name"]].dropna().drop_duplicates("company_id")
+    companies = (
+        postings_df[["company_id", "company_name"]]
+        .dropna()
+        .drop_duplicates("company_id")
+    )
     recruiter_rows = []
     recruiter_id_by_company = {}
 
@@ -124,31 +185,49 @@ def load_recruiters(cursor, postings_df):
         rid = new_id()
         cid = str(row["company_id"])
         recruiter_id_by_company[cid] = rid
-        recruiter_rows.append((
-            rid, cid,
-            fake.first_name(), fake.last_name(),
-            fake.unique.email(), PASSWORD_HASH,
-            fake.phone_number()[:30],
-            str(row["company_name"])[:255],
-            random.choice(["Technology", "Finance", "Healthcare", "Retail", "Education"]),
-            random.choice(["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"]),
-            "admin", None,
-        ))
+        recruiter_rows.append(
+            (
+                rid,
+                cid,
+                fake.first_name(),
+                fake.last_name(),
+                fake.unique.email(),
+                PASSWORD_HASH,
+                fake.phone_number()[:30],
+                str(row["company_name"])[:255],
+                random.choice(
+                    ["Technology", "Finance", "Healthcare", "Retail", "Education"]
+                ),
+                random.choice(
+                    ["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"]
+                ),
+                "admin",
+                None,
+            )
+        )
 
     # Pad to 10k
     while len(recruiter_rows) < 10000:
         rid = new_id()
         cid = str(random.choice(companies["company_id"].tolist()))
-        recruiter_rows.append((
-            rid, cid,
-            fake.first_name(), fake.last_name(),
-            fake.unique.email(), PASSWORD_HASH,
-            fake.phone_number()[:30],
-            fake.company()[:255],
-            random.choice(["Technology", "Finance", "Healthcare", "Retail", "Education"]),
-            random.choice(["1-10", "11-50", "51-200", "201-500", "1000+"]),
-            "recruiter", None,
-        ))
+        recruiter_rows.append(
+            (
+                rid,
+                cid,
+                fake.first_name(),
+                fake.last_name(),
+                fake.unique.email(),
+                PASSWORD_HASH,
+                fake.phone_number()[:30],
+                fake.company()[:255],
+                random.choice(
+                    ["Technology", "Finance", "Healthcare", "Retail", "Education"]
+                ),
+                random.choice(["1-10", "11-50", "51-200", "201-500", "1000+"]),
+                "recruiter",
+                None,
+            )
+        )
 
     sql = """INSERT IGNORE INTO recruiters
              (recruiter_id, company_id, first_name, last_name, email, password_hash,
@@ -160,6 +239,7 @@ def load_recruiters(cursor, postings_df):
 
 
 # ── 2. JOBS ────────────────────────────────────────────────────────────────────
+
 
 def load_jobs(cursor, postings_df, skills_df, recruiter_id_by_company):
     print("\n[2/7] Seeding jobs...")
@@ -180,7 +260,9 @@ def load_jobs(cursor, postings_df, skills_df, recruiter_id_by_company):
         job_id_map[orig_id] = jid
 
         cid = str(row.get("company_id", "")) or None
-        rid = recruiter_id_by_company.get(cid, random.choice(list(recruiter_id_by_company.values())))
+        rid = recruiter_id_by_company.get(
+            cid, random.choice(list(recruiter_id_by_company.values()))
+        )
 
         raw_seniority = str(row.get("formatted_experience_level", "")).lower().strip()
         seniority = SENIORITY_MAP.get(raw_seniority, "mid")
@@ -198,28 +280,38 @@ def load_jobs(cursor, postings_df, skills_df, recruiter_id_by_company):
         skills_json = json.dumps(raw_skills[:20]) if raw_skills else rand_skills()
 
         try:
-            posted_at = pd.to_datetime(row.get("original_listed_time") or row.get("post_date")).strftime("%Y-%m-%d %H:%M:%S")
+            posted_at = pd.to_datetime(
+                row.get("original_listed_time") or row.get("post_date")
+            ).strftime("%Y-%m-%d %H:%M:%S")
         except Exception:
             posted_at = random_past_ts(90).strftime("%Y-%m-%d %H:%M:%S")
 
-        job_rows.append((
-            jid, cid, rid,
-            str(row.get("title", "Software Engineer"))[:255],
-            str(row.get("description", fake.paragraph()))[:65535],
-            seniority,
-            str(row.get("job_location") or row.get("location") or fake.city() + ", CA")[:255],
-            work_mode,
-            str(row.get("industry", fake.bs()))[:100],
-            skills_json,
-            "full_time",
-            "open",
-            float(row["min_salary"]) if pd.notna(row.get("min_salary")) else None,
-            float(row["max_salary"]) if pd.notna(row.get("max_salary")) else None,
-            "USD",
-            posted_at,
-            random.randint(0, 500),
-            random.randint(0, 100),
-        ))
+        job_rows.append(
+            (
+                jid,
+                cid,
+                rid,
+                str(row.get("title", "Software Engineer"))[:255],
+                str(row.get("description", fake.paragraph()))[:65535],
+                seniority,
+                str(
+                    row.get("job_location")
+                    or row.get("location")
+                    or fake.city() + ", CA"
+                )[:255],
+                work_mode,
+                str(row.get("industry", fake.bs()))[:100],
+                skills_json,
+                "full_time",
+                "open",
+                float(row["min_salary"]) if pd.notna(row.get("min_salary")) else None,
+                float(row["max_salary"]) if pd.notna(row.get("max_salary")) else None,
+                "USD",
+                posted_at,
+                random.randint(0, 500),
+                random.randint(0, 100),
+            )
+        )
 
     sql = """INSERT IGNORE INTO jobs
              (job_id, company_id, recruiter_id, title, description, seniority_level,
@@ -236,6 +328,7 @@ def load_jobs(cursor, postings_df, skills_df, recruiter_id_by_company):
 
 # ── 3. MEMBERS ─────────────────────────────────────────────────────────────────
 
+
 def load_members(cursor, mongo_db, resume_df):
     print("\n[3/7] Seeding members...")
 
@@ -245,17 +338,29 @@ def load_members(cursor, mongo_db, resume_df):
     member_ids = []
 
     CATEGORY_MAP = {
-        "HR": "HR Specialist", "Designer": "UX Designer",
-        "Information-Technology": "IT Specialist", "Teacher": "Education Professional",
-        "Advocate": "Legal Advocate", "Business-Development": "Business Developer",
-        "Healthcare": "Healthcare Professional", "Fitness": "Fitness Trainer",
-        "Agriculture": "Agriculture Specialist", "BPO": "BPO Analyst",
-        "Sales": "Sales Executive", "Consultant": "Consultant",
-        "Digital-Media": "Digital Media Specialist", "Automobile": "Automotive Engineer",
-        "Chef": "Chef", "Finance": "Finance Analyst", "Apparel": "Fashion Designer",
-        "Engineering": "Engineer", "Accountant": "Accountant",
-        "Construction": "Construction Manager", "Public-Relations": "PR Specialist",
-        "Banking": "Banking Professional", "Arts": "Creative Artist",
+        "HR": "HR Specialist",
+        "Designer": "UX Designer",
+        "Information-Technology": "IT Specialist",
+        "Teacher": "Education Professional",
+        "Advocate": "Legal Advocate",
+        "Business-Development": "Business Developer",
+        "Healthcare": "Healthcare Professional",
+        "Fitness": "Fitness Trainer",
+        "Agriculture": "Agriculture Specialist",
+        "BPO": "BPO Analyst",
+        "Sales": "Sales Executive",
+        "Consultant": "Consultant",
+        "Digital-Media": "Digital Media Specialist",
+        "Automobile": "Automotive Engineer",
+        "Chef": "Chef",
+        "Finance": "Finance Analyst",
+        "Apparel": "Fashion Designer",
+        "Engineering": "Engineer",
+        "Accountant": "Accountant",
+        "Construction": "Construction Manager",
+        "Public-Relations": "PR Specialist",
+        "Banking": "Banking Professional",
+        "Arts": "Creative Artist",
         "Aviation": "Aviation Professional",
     }
 
@@ -267,32 +372,68 @@ def load_members(cursor, mongo_db, resume_df):
         headline = CATEGORY_MAP.get(str(row.get("Category", "")), "Professional")
         resume_text = str(row.get("Resume_str", ""))[:65535]
 
-        member_rows.append((
-            mid, fake.unique.email(), PASSWORD_HASH,
-            fake.first_name(), fake.last_name(),
-            fake.phone_number()[:30], headline,
-            rand_location(), fake.paragraph()[:500],
-            rand_experience(), rand_education(), rand_skills(),
-            None, resume_text, 0, 0,
-        ))
-        mongo_resume_docs.append({"member_id": mid, "resume_text": resume_text,
-                                   "source": "dataset", "created_at": datetime.utcnow()})
+        member_rows.append(
+            (
+                mid,
+                fake.unique.email(),
+                PASSWORD_HASH,
+                fake.first_name(),
+                fake.last_name(),
+                fake.phone_number()[:30],
+                headline,
+                rand_location(),
+                fake.paragraph()[:500],
+                rand_experience(),
+                rand_education(),
+                rand_skills(),
+                None,
+                resume_text,
+                0,
+                0,
+            )
+        )
+        mongo_resume_docs.append(
+            {
+                "member_id": mid,
+                "resume_text": resume_text,
+                "source": "dataset",
+                "created_at": datetime.utcnow(),
+            }
+        )
 
     # Synthetic pad to 10k
     while len(member_rows) < 10000:
         mid = new_id()
         member_ids.append(mid)
         resume_text = " ".join(fake.paragraphs(nb=5))
-        member_rows.append((
-            mid, fake.unique.email(), PASSWORD_HASH,
-            fake.first_name(), fake.last_name(),
-            fake.phone_number()[:30], fake.job()[:255],
-            rand_location(), fake.paragraph()[:500],
-            rand_experience(), rand_education(), rand_skills(),
-            None, resume_text, 0, 0,
-        ))
-        mongo_resume_docs.append({"member_id": mid, "resume_text": resume_text,
-                                   "source": "synthetic", "created_at": datetime.utcnow()})
+        member_rows.append(
+            (
+                mid,
+                fake.unique.email(),
+                PASSWORD_HASH,
+                fake.first_name(),
+                fake.last_name(),
+                fake.phone_number()[:30],
+                fake.job()[:255],
+                rand_location(),
+                fake.paragraph()[:500],
+                rand_experience(),
+                rand_education(),
+                rand_skills(),
+                None,
+                resume_text,
+                0,
+                0,
+            )
+        )
+        mongo_resume_docs.append(
+            {
+                "member_id": mid,
+                "resume_text": resume_text,
+                "source": "synthetic",
+                "created_at": datetime.utcnow(),
+            }
+        )
 
     sql = """INSERT IGNORE INTO members
              (member_id, email, password_hash, first_name, last_name, phone, headline,
@@ -312,11 +453,17 @@ def load_members(cursor, mongo_db, resume_df):
 
 # ── 4. APPLICATIONS ────────────────────────────────────────────────────────────
 
+
 def load_applications(cursor, member_ids, open_job_ids):
     print("\n[4/7] Seeding applications...")
 
-    STATUS_WEIGHTS = ["submitted"] * 40 + ["reviewing"] * 25 + \
-                     ["interview"] * 15 + ["offer"] * 10 + ["rejected"] * 10
+    STATUS_WEIGHTS = (
+        ["submitted"] * 40
+        + ["reviewing"] * 25
+        + ["interview"] * 15
+        + ["offer"] * 10
+        + ["rejected"] * 10
+    )
 
     seen = set()
     app_rows = []
@@ -330,15 +477,19 @@ def load_applications(cursor, member_ids, open_job_ids):
         if key in seen:
             continue
         seen.add(key)
-        app_rows.append((
-            new_id(), jid, mid,
-            random.choice(STATUS_WEIGHTS),
-            f"s3://resumes/{mid}.pdf",
-            None,
-            fake.paragraph()[:500] if random.random() > 0.5 else None,
-            json.dumps({}),
-            str(uuid.uuid4()),
-        ))
+        app_rows.append(
+            (
+                new_id(),
+                jid,
+                mid,
+                random.choice(STATUS_WEIGHTS),
+                f"s3://resumes/{mid}.pdf",
+                None,
+                fake.paragraph()[:500] if random.random() > 0.5 else None,
+                json.dumps({}),
+                str(uuid.uuid4()),
+            )
+        )
 
     sql = """INSERT IGNORE INTO applications
              (application_id, job_id, member_id, status, resume_ref, resume_text,
@@ -349,6 +500,7 @@ def load_applications(cursor, member_ids, open_job_ids):
 
 
 # ── 5. CONNECTIONS ─────────────────────────────────────────────────────────────
+
 
 def load_connections(cursor, member_ids):
     print("\n[5/7] Seeding connections...")
@@ -389,15 +541,18 @@ def load_connections(cursor, member_ids):
                   VALUES (%s,%s,%s)"""
     batch_insert(cursor, sql_req, req_rows)
     batch_insert(cursor, sql_conn, conn_rows)
-    print(f"  ✓ {len(req_rows)} connection_requests, {len(conn_rows)} connections inserted")
+    print(
+        f"  ✓ {len(req_rows)} connection_requests, {len(conn_rows)} connections inserted"
+    )
 
 
 # ── 6. MONGODB — messages + threads ───────────────────────────────────────────
 
+
 def load_messages(mongo_db, member_ids):
     print("\n[6/7] Seeding messages + threads...")
 
-    threads_col  = mongo_db["threads"]
+    threads_col = mongo_db["threads"]
     messages_col = mongo_db["messages"]
 
     threads = []
@@ -408,86 +563,100 @@ def load_messages(mongo_db, member_ids):
         a, b = random.sample(member_ids, 2)
         tid = new_id()
         thread_ids.append((tid, a, b))
-        threads.append({"thread_id": tid, "participant_ids": [a, b],
-                         "created_at": random_past_ts(30)})
+        threads.append(
+            {
+                "thread_id": tid,
+                "participant_ids": [a, b],
+                "created_at": random_past_ts(30),
+            }
+        )
 
     threads_col.insert_many(threads, ordered=False)
 
     for _ in range(10000):
         tid, a, b = random.choice(thread_ids)
         sender, receiver = (a, b) if random.random() > 0.5 else (b, a)
-        messages.append({
-            "message_id":   new_id(),
-            "thread_id":    tid,
-            "sender_id":    sender,
-            "receiver_id":  receiver,
-            "message_text": fake.sentence(),
-            "timestamp":    random_past_ts(30),
-        })
+        messages.append(
+            {
+                "message_id": new_id(),
+                "thread_id": tid,
+                "sender_id": sender,
+                "receiver_id": receiver,
+                "message_text": fake.sentence(),
+                "timestamp": random_past_ts(30),
+            }
+        )
 
     messages_col.insert_many(messages, ordered=False)
-    print(f"  ✓ 2000 threads, 10000 messages inserted into MongoDB")
+    print("  ✓ 2000 threads, 10000 messages inserted into MongoDB")
 
 
 # ── 7. MONGODB — events ────────────────────────────────────────────────────────
+
 
 def load_events(mongo_db, member_ids, open_job_ids):
     print("\n[7/7] Seeding events...")
 
     events_col = mongo_db["events"]
     EVENT_TYPES = [
-        ("job.viewed",              "job",         "job"),
-        ("job.saved",               "job",         "job"),
-        ("application.submitted",   "application", "application"),
-        ("message.sent",            "message",     "message"),
-        ("connection.requested",    "connection",  "connection"),
+        ("job.viewed", "job", "job"),
+        ("job.saved", "job", "job"),
+        ("application.submitted", "application", "application"),
+        ("message.sent", "message", "message"),
+        ("connection.requested", "connection", "connection"),
     ]
 
     events = []
     for _ in range(20000):
         et, entity_type, _ = random.choice(EVENT_TYPES)
         entity_id = random.choice(open_job_ids) if "job" in et else new_id()
-        events.append({
-            "event_type":       et,
-            "trace_id":         new_id(),
-            "timestamp":        random_past_ts(30),
-            "actor_id":         random.choice(member_ids),
-            "entity": {
-                "entity_type":  entity_type,
-                "entity_id":    entity_id,
-            },
-            "payload": {"source": "web"},
-            "idempotency_key":  new_id(),
-        })
+        events.append(
+            {
+                "event_type": et,
+                "trace_id": new_id(),
+                "timestamp": random_past_ts(30),
+                "actor_id": random.choice(member_ids),
+                "entity": {
+                    "entity_type": entity_type,
+                    "entity_id": entity_id,
+                },
+                "payload": {"source": "web"},
+                "idempotency_key": new_id(),
+            }
+        )
 
     events_col.insert_many(events, ordered=False)
-    print(f"  ✓ 20000 events inserted into MongoDB")
+    print("  ✓ 20000 events inserted into MongoDB")
 
 
 # ── 8. MONGODB — ai_task_traces ────────────────────────────────────────────────
+
 
 def load_ai_traces(mongo_db, member_ids):
     traces_col = mongo_db["ai_task_traces"]
     traces = []
     for _ in range(75):
         trace_id = new_id()
-        traces.append({
-            "task_id":    new_id(),
-            "trace_id":   trace_id,
-            "status":     random.choice(["completed", "awaiting_approval", "failed"]),
-            "step_results": [
-                {"step": "resume_parser_completed",  "progress": 30},
-                {"step": "matching_completed",       "progress": 70},
-                {"step": "outreach_draft_generated", "progress": 100},
-            ],
-            "approvals": [],
-            "created_at": random_past_ts(14),
-        })
+        traces.append(
+            {
+                "task_id": new_id(),
+                "trace_id": trace_id,
+                "status": random.choice(["completed", "awaiting_approval", "failed"]),
+                "step_results": [
+                    {"step": "resume_parser_completed", "progress": 30},
+                    {"step": "matching_completed", "progress": 70},
+                    {"step": "outreach_draft_generated", "progress": 100},
+                ],
+                "approvals": [],
+                "created_at": random_past_ts(14),
+            }
+        )
     traces_col.insert_many(traces, ordered=False)
     print(f"  ✓ {len(traces)} ai_task_traces inserted into MongoDB")
 
 
 # ── MAIN ───────────────────────────────────────────────────────────────────────
+
 
 def main():
     print("=== LinkedIn Data Loader ===")
@@ -495,8 +664,8 @@ def main():
     # Load CSVs
     print("\nLoading CSVs...")
     postings_path = os.path.join(DATA_DIR, "postings.csv")
-    skills_path   = os.path.join(DATA_DIR, "job_skills.csv")
-    resume_path   = os.path.join(DATA_DIR, "Resume.csv")
+    skills_path = os.path.join(DATA_DIR, "job_skills.csv")
+    resume_path = os.path.join(DATA_DIR, "Resume.csv")
 
     if not os.path.exists(postings_path):
         raise FileNotFoundError(f"Missing: {postings_path} — see db/seed/README.md")
@@ -504,14 +673,20 @@ def main():
         raise FileNotFoundError(f"Missing: {resume_path} — see db/seed/README.md")
 
     postings_df = pd.read_csv(postings_path, low_memory=False)
-    skills_df   = pd.read_csv(skills_path,   low_memory=False) if os.path.exists(skills_path) else None
-    resume_df   = pd.read_csv(resume_path,   low_memory=False)
-    print(f"  postings: {len(postings_df)} rows | skills: {len(skills_df) if skills_df is not None else 0} rows | resumes: {len(resume_df)} rows")
+    skills_df = (
+        pd.read_csv(skills_path, low_memory=False)
+        if os.path.exists(skills_path)
+        else None
+    )
+    resume_df = pd.read_csv(resume_path, low_memory=False)
+    print(
+        f"  postings: {len(postings_df)} rows | skills: {len(skills_df) if skills_df is not None else 0} rows | resumes: {len(resume_df)} rows"
+    )
 
     # Connect
     print("\nConnecting to databases...")
-    conn  = mysql.connector.connect(**MYSQL_CONFIG)
-    cur   = conn.cursor()
+    conn = mysql.connector.connect(**MYSQL_CONFIG)
+    cur = conn.cursor()
     mongo = MongoClient(MONGO_URI)
     mongo_db = mongo[MONGO_DB]
     print("  ✓ MySQL and MongoDB connected")
