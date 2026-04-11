@@ -61,6 +61,11 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+      # Schema + indexes auto-run on first container start.
+      # Files in /docker-entrypoint-initdb.d/ execute in alphabetical
+      # order, so 01_schema.sql runs before 02_indexes.sql.
+      - ./db/mysql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./db/mysql/indexes.sql:/docker-entrypoint-initdb.d/02_indexes.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
       interval: 10s
@@ -75,6 +80,8 @@ services:
       - "27017:27017"
     volumes:
       - mongo_data:/data/db
+      # Collections + indexes auto-run on first container start.
+      - ./db/mongo/init.js:/docker-entrypoint-initdb.d/init.js:ro
 
 volumes:
   mysql_data:
