@@ -1,0 +1,16 @@
+{
+  "event_type": "connection.requested",
+  "trace_id": "a1b2c3d4-0006-4000-8000-000000000006",
+  "timestamp": "2026-04-10T11:05:00Z",
+  "actor_id": "member-uuid-0001",
+  "entity": {
+    "entity_type": "connection",
+    "entity_id": "conn-req-uuid-0300"
+  },
+  "payload": {
+    "requester_id": "member-uuid-0001",
+    "receiver_id": "member-uuid-0088",
+    "note": "We met at the SJSU career fair"
+  },
+  "idempotency_key": "idem-uuid-conn-requested-0300"
+}

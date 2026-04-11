@@ -1,0 +1,17 @@
+{
+  "event_type": "job.viewed",
+  "trace_id": "a1b2c3d4-0001-4000-8000-000000000001",
+  "timestamp": "2026-04-10T14:22:00Z",
+  "actor_id": "member-uuid-0001",
+  "entity": {
+    "entity_type": "job",
+    "entity_id": "job-uuid-0042"
+  },
+  "payload": {
+    "city": "San Jose",
+    "state": "CA",
+    "source": "web",
+    "referrer": "job_search_results"
+  },
+  "idempotency_key": "idem-uuid-job-viewed-0001"
+}

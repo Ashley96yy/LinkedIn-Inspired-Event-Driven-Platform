@@ -1,0 +1,15 @@
+{
+  "event_type": "job.saved",
+  "trace_id": "a1b2c3d4-0002-4000-8000-000000000002",
+  "timestamp": "2026-04-10T14:25:10Z",
+  "actor_id": "member-uuid-0001",
+  "entity": {
+    "entity_type": "job",
+    "entity_id": "job-uuid-0042"
+  },
+  "payload": {
+    "saved_at": "2026-04-10T14:25:10Z",
+    "source": "web"
+  },
+  "idempotency_key": "idem-uuid-job-saved-0001"
+}

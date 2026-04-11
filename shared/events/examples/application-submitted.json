@@ -1,0 +1,18 @@
+{
+  "event_type": "application.submitted",
+  "trace_id": "a1b2c3d4-0003-4000-8000-000000000003",
+  "timestamp": "2026-04-10T15:00:00Z",
+  "actor_id": "member-uuid-0001",
+  "entity": {
+    "entity_type": "application",
+    "entity_id": "app-uuid-0099"
+  },
+  "payload": {
+    "job_id": "job-uuid-0042",
+    "member_id": "member-uuid-0001",
+    "resume_ref": "s3://resumes/member-uuid-0001/resume-v2.pdf",
+    "cover_letter_provided": true,
+    "submission_source": "web"
+  },
+  "idempotency_key": "idem-uuid-app-submitted-0099"
+}

@@ -1,0 +1,17 @@
+{
+  "event_type": "message.sent",
+  "trace_id": "a1b2c3d4-0005-4000-8000-000000000005",
+  "timestamp": "2026-04-10T16:40:00Z",
+  "actor_id": "recruiter-uuid-0007",
+  "entity": {
+    "entity_type": "message",
+    "entity_id": "msg-uuid-0200"
+  },
+  "payload": {
+    "thread_id": "thread-uuid-0055",
+    "sender_id": "recruiter-uuid-0007",
+    "receiver_id": "member-uuid-0001",
+    "message_length": 82
+  },
+  "idempotency_key": "idem-uuid-msg-sent-0200"
+}
