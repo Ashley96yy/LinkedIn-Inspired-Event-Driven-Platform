@@ -1,10 +1,10 @@
 """tests/test_kafka_envelope.py"""
 import pytest
-from datetime import datetime, timezone
+from datetime import datetime
 
 from shared.kafka.envelope import (
     build_envelope, validate_envelope,
-    APPLICATION_SUBMITTED, ALLOWED_EVENT_TYPES, REQUIRED_FIELDS,
+    APPLICATION_SUBMITTED, REQUIRED_FIELDS,
 )
 
 

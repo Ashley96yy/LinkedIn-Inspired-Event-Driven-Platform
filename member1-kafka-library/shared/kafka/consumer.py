@@ -9,7 +9,7 @@ import signal
 from typing import Callable, List, Optional
 
 import mysql.connector
-from confluent_kafka import Consumer as ConfluentConsumer, KafkaError, KafkaException
+from confluent_kafka import Consumer as ConfluentConsumer, KafkaError
 
 from shared.kafka.config import KAFKA_CONFIG, MYSQL_CONFIG
 from shared.kafka.envelope import validate_envelope

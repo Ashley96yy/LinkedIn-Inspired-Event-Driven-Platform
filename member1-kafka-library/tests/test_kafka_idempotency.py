@@ -1,6 +1,5 @@
 """tests/test_kafka_idempotency.py"""
-import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 import mysql.connector
 
 from shared.kafka.idempotency import is_duplicate, mark_processed
