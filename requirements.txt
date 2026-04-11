@@ -1,0 +1,11 @@
+confluent-kafka>=2.6.0
+mysql-connector-python>=8.4.0
+pymongo>=4.7.0
+faker>=25.0.0
+pandas>=2.2.0
+fastapi>=0.111.0
+uvicorn>=0.30.0
+pytest>=8.0.0
+ruff>=0.4.0
+black>=24.4.0
+pre-commit>=3.7.0
