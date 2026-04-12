@@ -231,15 +231,30 @@ class TestUpdateMember:
         assert resp.status_code == 200
         assert resp.json()["skills"] == ["Kafka", "Docker"]
 
-    def test_update_not_found(self):
+    def test_update_owner_succeeds(self):
         member, token = _create_and_login()
         resp = client.post(
             "/members/update",
             json={"member_id": member["member_id"], "headline": "New"},
             headers=_auth_header(token),
         )
-        # This should succeed since it's the owner
         assert resp.status_code == 200
+        assert resp.json()["headline"] == "New"
+
+    def test_update_not_found(self):
+        """Updating a non-existent member_id that matches the token is 404."""
+        _, token = _create_and_login()
+        fake_id = str(uuid.uuid4())
+        # We need a token whose 'sub' claim is fake_id — create one directly
+        from services.profile.auth import create_access_token
+
+        fake_token = create_access_token({"sub": fake_id})
+        resp = client.post(
+            "/members/update",
+            json={"member_id": fake_id, "headline": "Ghost"},
+            headers=_auth_header(fake_token),
+        )
+        assert resp.status_code == 404
 
     def test_update_other_member_forbidden(self):
         member1, _ = _create_and_login()

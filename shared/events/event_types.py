@@ -19,6 +19,9 @@ class EventType:
     # Messaging events
     MESSAGE_SENT = "message.sent"
 
+    # Profile events
+    PROFILE_VIEWED = "profile.viewed"
+
     # Connection events
     CONNECTION_REQUESTED = "connection.requested"
     CONNECTION_ACCEPTED = "connection.accepted"
@@ -31,6 +34,7 @@ class EventType:
     ALL = {
         JOB_VIEWED,
         JOB_SAVED,
+        PROFILE_VIEWED,
         APPLICATION_SUBMITTED,
         APPLICATION_STATUS_UPDATED,
         MESSAGE_SENT,
@@ -43,19 +47,21 @@ class EventType:
 
 class EntityType:
     JOB = "job"
+    MEMBER = "member"
     APPLICATION = "application"
     MESSAGE = "message"
     THREAD = "thread"
     CONNECTION = "connection"
     AI_TASK = "ai_task"
 
-    ALL = {JOB, APPLICATION, MESSAGE, THREAD, CONNECTION, AI_TASK}
+    ALL = {JOB, MEMBER, APPLICATION, MESSAGE, THREAD, CONNECTION, AI_TASK}
 
 
 # Kafka topic names — map from event_type to topic for producer convenience
 TOPIC_FOR_EVENT = {
     EventType.JOB_VIEWED: "job.viewed",
     EventType.JOB_SAVED: "job.saved",
+    EventType.PROFILE_VIEWED: "profile.viewed",
     EventType.APPLICATION_SUBMITTED: "application.submitted",
     EventType.APPLICATION_STATUS_UPDATED: "application.status.updated",
     EventType.MESSAGE_SENT: "message.sent",

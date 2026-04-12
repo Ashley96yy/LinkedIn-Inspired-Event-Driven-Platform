@@ -3,6 +3,10 @@ FastAPI route handlers for the Profile Service.
 All endpoints use POST as specified in the project API contract.
 """
 
+import logging
+import uuid
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from services.profile import db
@@ -19,6 +23,8 @@ from services.profile.models import (
     TokenResponse,
     UpdateMemberRequest,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -38,7 +44,7 @@ def create_member(req: CreateMemberRequest):
 @router.post("/members/login", response_model=TokenResponse)
 def login(req: LoginRequest):
     member = db.get_member_by_email(req.email)
-    if member is None or not db._verify_password(req.password, member["password_hash"]):
+    if member is None or not db.verify_password(req.password, member["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     token = create_access_token({"sub": member["member_id"]})
     return {
@@ -54,11 +60,31 @@ def login(req: LoginRequest):
 @router.post("/members/get", response_model=MemberResponse)
 def get_member(
     req: GetMemberRequest,
-    _current_member: str = Depends(get_current_member),
+    current_member: str = Depends(get_current_member),
 ):
     member = db.get_member(req.member_id)
     if member is None:
         raise HTTPException(status_code=404, detail="Member not found")
+
+    # Record profile view event in MongoDB (fire-and-forget)
+    if req.member_id != current_member:
+        try:
+            mongo_db = db._get_mongo_db()
+            mongo_db.events.insert_one({
+                "event_type": "profile.viewed",
+                "trace_id": str(uuid.uuid4()),
+                "timestamp": datetime.now(timezone.utc),
+                "actor_id": current_member,
+                "entity": {
+                    "entity_type": "member",
+                    "entity_id": req.member_id,
+                },
+                "payload": {"source": "profile_service"},
+                "idempotency_key": str(uuid.uuid4()),
+            })
+        except Exception:
+            logger.warning("Failed to record profile view event", exc_info=True)
+
     return member
 
 

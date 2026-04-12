@@ -10,7 +10,20 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "dev-secret-change-in-production")
+_ENV = os.getenv("ENVIRONMENT", "development")
+
+
+def _get_jwt_secret_key() -> str:
+    key = os.getenv("JWT_SECRET_KEY")
+    if not key and _ENV == "production":
+        raise RuntimeError(
+            "JWT_SECRET_KEY environment variable must be set in production. "
+            "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(64))\""
+        )
+    return key or "dev-secret-DO-NOT-USE-IN-PRODUCTION"
+
+
+JWT_SECRET_KEY = _get_jwt_secret_key()
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
@@ -30,7 +43,9 @@ def get_current_member(
     """
     FastAPI dependency that extracts and validates the JWT from the
     Authorization header. Returns the member_id (from the 'sub' claim).
-    Raises 401 if the token is missing, expired, or invalid.
+    Missing credentials are rejected by HTTPBearer with 403.
+    Raises 401 if the token is expired, invalid, or missing the
+    subject claim.
     """
     token = credentials.credentials
     try:

@@ -5,15 +5,27 @@ All MySQL queries for the `members` table live here.
 
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import mysql.connector
 from mysql.connector import IntegrityError
 from passlib.context import CryptContext
+from pymongo import MongoClient
 
-from shared.kafka.config import MYSQL_CONFIG
+from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+# MongoDB client (lazy singleton — connection pooled by PyMongo)
+_mongo_client: MongoClient | None = None
+
+
+def _get_mongo_db():
+    global _mongo_client
+    if _mongo_client is None:
+        _mongo_client = MongoClient(MONGO_URI)
+    return _mongo_client[MONGO_DB]
 
 
 def get_connection():
@@ -24,7 +36,7 @@ def _hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
 
-def _verify_password(plain: str, hashed: str) -> bool:
+def verify_password(plain: str, hashed: str) -> bool:
     return pwd_context.verify(plain, hashed)
 
 
@@ -220,22 +232,29 @@ def search_members(
 # ---------------------------------------------------------------------------
 
 def get_member_dashboard(member_id: str) -> Optional[dict]:
-    """Profile views (last 30 days) + application status breakdown."""
+    """Profile views (last 30 days from MongoDB events) + application status breakdown."""
     conn = get_connection()
     try:
         cursor = conn.cursor()
 
-        # Check member exists and get profile_views count
+        # Check member exists
         cursor.execute(
-            "SELECT profile_views FROM members WHERE member_id = %s",
+            "SELECT 1 FROM members WHERE member_id = %s",
             (member_id,),
         )
-        row = cursor.fetchone()
-        if row is None:
+        if cursor.fetchone() is None:
             return None
-        profile_views = row[0]
 
-        # Application status breakdown
+        # ── Profile views (last 30 days) from MongoDB events ──
+        mongo_db = _get_mongo_db()
+        thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
+        profile_views_30d = mongo_db.events.count_documents({
+            "event_type": "profile.viewed",
+            "entity.entity_id": member_id,
+            "timestamp": {"$gte": thirty_days_ago},
+        })
+
+        # ── Application status breakdown from MySQL ──
         cursor.execute(
             """
             SELECT status, COUNT(*) as cnt
@@ -249,7 +268,7 @@ def get_member_dashboard(member_id: str) -> Optional[dict]:
 
         return {
             "member_id": member_id,
-            "profile_views_last_30_days": profile_views,
+            "profile_views_last_30_days": profile_views_30d,
             "application_status_breakdown": breakdown,
         }
     finally:
