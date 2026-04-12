@@ -22,29 +22,62 @@ import uuid
 import json
 import random
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pandas as pd
 import mysql.connector
 from pymongo import MongoClient
 from faker import Faker
 
+# ── .env auto-loading ─────────────────────────────────────────────────────────
+# Load the repo-root .env file into the process environment if present, so
+# `python db/seed/data_loader.py` honors the same values Docker Compose reads.
+# python-dotenv is an optional dependency — if it's missing we fall back to
+# whatever is already in the shell environment.
+try:
+    from dotenv import load_dotenv
+
+    _REPO_ROOT = Path(__file__).resolve().parents[2]
+    load_dotenv(_REPO_ROOT / ".env")
+except ImportError:
+    pass
+
+
 fake = Faker()
 Faker.seed(42)
 random.seed(42)
 
-# ── Connection config (reads env vars, falls back to docker-compose defaults) ──
-MYSQL_CONFIG = {
-    "host": os.getenv("MYSQL_HOST", "127.0.0.1"),
-    "port": int(os.getenv("MYSQL_PORT", "3306")),
-    "user": os.getenv("MYSQL_USER", "root"),
-    "password": os.getenv("MYSQL_PASSWORD", "root"),
-    "database": os.getenv("MYSQL_DATABASE", "linkedin_distributed_systems"),
-}
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
-MONGO_DB = os.getenv("MONGO_DB", "linkedin_distributed_systems")
 
-DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
-BATCH_SIZE = 500
+def _env(name, default=None, *, cast=str):
+    """Read an env var with an optional type cast and default."""
+    raw = os.getenv(name)
+    if raw is None or raw == "":
+        return default
+    return cast(raw)
+
+
+# ── Connection config — every value is overridable via environment ───────────
+# Names align with .env.example / docker-compose.yml. MYSQL_ROOT_PASSWORD
+# takes precedence over MYSQL_PASSWORD so the loader honors the same
+# variable Docker Compose does; MONGO_URI takes precedence over
+# MONGO_HOST+MONGO_PORT so you can point at a remote replica set without
+# having to decompose the URI.
+MYSQL_CONFIG = {
+    "host": _env("MYSQL_HOST", "127.0.0.1"),
+    "port": _env("MYSQL_PORT", 3306, cast=int),
+    "user": _env("MYSQL_USER", "root"),
+    "password": _env("MYSQL_ROOT_PASSWORD", _env("MYSQL_PASSWORD", "root")),
+    "database": _env("MYSQL_DATABASE", "linkedin_distributed_systems"),
+}
+
+MONGO_URI = _env(
+    "MONGO_URI",
+    f"mongodb://{_env('MONGO_HOST', 'localhost')}:{_env('MONGO_PORT', '27017')}",
+)
+MONGO_DB = _env("MONGO_DATABASE", _env("MONGO_DB", "linkedin_distributed_systems"))
+
+DATA_DIR = _env("SEED_DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
+BATCH_SIZE = _env("SEED_BATCH_SIZE", 500, cast=int)
 
 # Static bcrypt hash of "password123"
 PASSWORD_HASH = "$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW"
@@ -685,6 +718,11 @@ def main():
 
     # Connect
     print("\nConnecting to databases...")
+    print(
+        f"  MySQL:   {MYSQL_CONFIG['user']}@{MYSQL_CONFIG['host']}:"
+        f"{MYSQL_CONFIG['port']}/{MYSQL_CONFIG['database']}"
+    )
+    print(f"  MongoDB: {MONGO_URI} → {MONGO_DB}")
     conn = mysql.connector.connect(**MYSQL_CONFIG)
     cur = conn.cursor()
     mongo = MongoClient(MONGO_URI)
