@@ -53,8 +53,13 @@ so the data satisfies every constraint in
 
 3. **Python 3.10+ and dependencies:**
    ```bash
-   pip install pandas pymysql pymongo faker
+   pip install -r requirements.txt
    ```
+   The loader needs `pandas`, `mysql-connector-python`, `pymongo`, `faker`,
+   and `python-dotenv` — all pinned in [requirements.txt](../../requirements.txt).
+   `python-dotenv` is technically optional (the script degrades gracefully
+   without it), but installing it means the loader auto-reads `.env` the
+   same way Docker Compose does.
 
 4. **Kaggle CSVs downloaded into `db/seed/data/`** (gitignored —
    do not commit). From Kaggle:
@@ -70,6 +75,51 @@ so the data satisfies every constraint in
      ├── job_skills.csv   (~3 MB)
      └── Resume.csv       (~54 MB)
    ```
+
+---
+
+## Configuration
+
+Every database connection parameter is read from the environment, so you
+never need to edit [data_loader.py](data_loader.py) to point it at a
+different host, port, database, or credential. The precedence is:
+
+1. **Shell environment variables** (highest) — `MYSQL_HOST=... python db/seed/data_loader.py`
+2. **Repo-root `.env` file** — auto-loaded via `python-dotenv` on startup
+3. **Hardcoded defaults** in the script (lowest) — match the
+   [docker-compose.yml](../../docker-compose.yml) local setup
+
+Supported variables (all optional, all have sensible defaults):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MYSQL_HOST` | `127.0.0.1` | Host running MySQL. Use `mysql` if the seeder runs inside the compose network, `127.0.0.1` when running from the host machine. |
+| `MYSQL_PORT` | `3306` | |
+| `MYSQL_USER` | `root` | |
+| `MYSQL_ROOT_PASSWORD` | `root` | Same variable Docker Compose reads. `MYSQL_PASSWORD` is also honored as a fallback for backwards compatibility. |
+| `MYSQL_DATABASE` | `linkedin_distributed_systems` | |
+| `MONGO_HOST` | `localhost` | |
+| `MONGO_PORT` | `27017` | |
+| `MONGO_DATABASE` | `linkedin_distributed_systems` | `MONGO_DB` is also honored as a fallback. |
+| `MONGO_URI` | *(derived from `MONGO_HOST` + `MONGO_PORT`)* | Set this directly to override host/port composition — useful for auth, replica sets, or remote clusters. |
+| `SEED_DATA_DIR` | `db/seed/data` | Where to look for the Kaggle CSVs. |
+| `SEED_BATCH_SIZE` | `500` | Rows per `executemany` batch. |
+
+**Typical local workflow** — just copy the example and run:
+
+```bash
+cp .env.example .env    # edit if you need non-default ports
+python db/seed/data_loader.py
+```
+
+When the loader starts it prints the resolved config so you can verify
+what it's actually connecting to (password is not logged):
+
+```
+Connecting to databases...
+  MySQL:   root@127.0.0.1:3306/linkedin_distributed_systems
+  MongoDB: mongodb://localhost:27017 → linkedin_distributed_systems
+```
 
 ---
 
