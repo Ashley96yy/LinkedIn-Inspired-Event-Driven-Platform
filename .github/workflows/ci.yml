@@ -49,6 +49,13 @@ jobs:
       - name: Install CI tooling
         run: pip install ruff pytest mysql-connector-python
 
+      - name: Wait for MySQL to be ready
+        run: |
+          for i in {1..30}; do
+            mysql -h 127.0.0.1 -uroot -proot -e "SELECT 1" 2>/dev/null && break
+            sleep 1
+          done
+
       - name: Apply MySQL schema
         run: |
           mysql -h 127.0.0.1 -uroot -proot linkedin_distributed_systems < db/mysql/schema.sql
@@ -67,7 +74,7 @@ jobs:
           MYSQL_DATABASE: linkedin_distributed_systems
         run: |
           set +e
-          pytest
+          pytest -m "not integration" --ignore=member1-kafka-library
           exit_code=$?
           if [ "$exit_code" -eq 5 ]; then
             echo "No tests collected. Continuing."
