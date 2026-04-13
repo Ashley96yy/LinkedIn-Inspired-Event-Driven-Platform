@@ -9,7 +9,6 @@ Kafka events emitted (fire-and-forget, never block the response):
 
 import logging
 import threading
-import uuid
 from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException

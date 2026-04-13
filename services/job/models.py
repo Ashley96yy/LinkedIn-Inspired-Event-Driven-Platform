@@ -3,7 +3,7 @@ Pydantic request/response models for the Job Service.
 Maps to the `jobs` MySQL table (schema.sql + alter_schema.sql).
 """
 
-from typing import Any, List, Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
