@@ -37,9 +37,7 @@ def _member_email():
 
 def _login_recruiter(email: str, password: str = DEFAULT_PASSWORD) -> str:
     """Log in a recruiter and return the Bearer token."""
-    resp = client.post(
-        "/recruiters/login", json={"email": email, "password": password}
-    )
+    resp = client.post("/recruiters/login", json={"email": email, "password": password})
     assert resp.status_code == 200, f"Recruiter login failed: {resp.json()}"
     return resp.json()["access_token"]
 
@@ -72,9 +70,7 @@ def _get_or_create_recruiter() -> tuple[str, str, str]:
     conn = mysql.connector.connect(**MYSQL_CONFIG)
     try:
         cur = conn.cursor()
-        cur.execute(
-            "SELECT recruiter_id, email FROM recruiters LIMIT 1"
-        )
+        cur.execute("SELECT recruiter_id, email FROM recruiters LIMIT 1")
         row = cur.fetchone()
     finally:
         conn.close()
@@ -415,9 +411,7 @@ class TestSearchJobs:
         assert isinstance(resp.json(), list)
 
     def test_search_by_location(self, seeded_job):
-        resp = client.post(
-            "/jobs/search", json={"location": "San Jose"}
-        )
+        resp = client.post("/jobs/search", json={"location": "San Jose"})
         assert resp.status_code == 200
         results = resp.json()
         assert all("San Jose" in r["location"] for r in results if r["location"])
@@ -436,17 +430,13 @@ class TestSearchJobs:
             assert job["work_mode"] == "hybrid"
 
     def test_search_by_employment_type(self):
-        resp = client.post(
-            "/jobs/search", json={"employment_type": "full_time"}
-        )
+        resp = client.post("/jobs/search", json={"employment_type": "full_time"})
         assert resp.status_code == 200
         for job in resp.json():
             assert job["employment_type"] == "full_time"
 
     def test_search_pagination(self):
-        resp = client.post(
-            "/jobs/search", json={"limit": 3, "offset": 0}
-        )
+        resp = client.post("/jobs/search", json={"limit": 3, "offset": 0})
         assert resp.status_code == 200
         assert len(resp.json()) <= 3
 
@@ -559,9 +549,7 @@ class TestJobsByRecruiter:
         assert len(resp.json()) <= 2
 
     def test_no_auth_rejected(self, recruiter):
-        resp = client.post(
-            "/jobs/byRecruiter", json={"recruiter_id": recruiter["id"]}
-        )
+        resp = client.post("/jobs/byRecruiter", json={"recruiter_id": recruiter["id"]})
         assert resp.status_code in (401, 403)
 
 
@@ -590,9 +578,7 @@ class TestSaveJob:
         job_id = job_resp.json()["job_id"]
         _, member_token = _create_member_and_login()
 
-        client.post(
-            "/jobs/save", json={"job_id": job_id}, headers=_auth(member_token)
-        )
+        client.post("/jobs/save", json={"job_id": job_id}, headers=_auth(member_token))
         resp2 = client.post(
             "/jobs/save", json={"job_id": job_id}, headers=_auth(member_token)
         )

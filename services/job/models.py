@@ -7,10 +7,10 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
-
 # ---------------------------------------------------------------------------
 # Recruiter auth models
 # ---------------------------------------------------------------------------
+
 
 class RecruiterLoginRequest(BaseModel):
     email: str
@@ -27,6 +27,7 @@ class TokenResponse(BaseModel):
 # Job request models
 # ---------------------------------------------------------------------------
 
+
 class CreateJobRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     description: str = Field(..., min_length=1)
@@ -39,9 +40,7 @@ class CreateJobRequest(BaseModel):
         description="full_time | part_time | contract | internship | temporary",
     )
     location: str = Field(..., min_length=1, max_length=255)
-    work_mode: Optional[str] = Field(
-        None, description="remote | hybrid | onsite"
-    )
+    work_mode: Optional[str] = Field(None, description="remote | hybrid | onsite")
     industry: Optional[str] = Field(None, max_length=100)
     skills_required: Optional[List[str]] = None
     salary_min: Optional[float] = None
@@ -66,9 +65,7 @@ class UpdateJobRequest(BaseModel):
     salary_min: Optional[float] = None
     salary_max: Optional[float] = None
     salary_currency: Optional[str] = None
-    status: Optional[str] = Field(
-        None, description="open | closed | draft"
-    )
+    status: Optional[str] = Field(None, description="open | closed | draft")
 
 
 class CloseJobRequest(BaseModel):
@@ -80,9 +77,7 @@ class SearchJobRequest(BaseModel):
     location: Optional[str] = None
     employment_type: Optional[str] = None
     industry: Optional[str] = None
-    work_mode: Optional[str] = Field(
-        None, description="remote | hybrid | onsite"
-    )
+    work_mode: Optional[str] = Field(None, description="remote | hybrid | onsite")
     seniority_level: Optional[str] = None
     salary_min: Optional[float] = None
     salary_max: Optional[float] = None
@@ -104,6 +99,7 @@ class SaveJobRequest(BaseModel):
 # Analytics / Dashboard request models
 # ---------------------------------------------------------------------------
 
+
 class RecruiterDashboardRequest(BaseModel):
     recruiter_id: str = Field(..., min_length=1)
     window_days: int = Field(30, ge=1, le=365, description="Lookback window in days")
@@ -122,6 +118,7 @@ class GeoAnalyticsRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Response models
 # ---------------------------------------------------------------------------
+
 
 class JobResponse(BaseModel):
     job_id: str
@@ -148,6 +145,7 @@ class JobResponse(BaseModel):
 
 class JobSummary(BaseModel):
     """Lightweight job model used in dashboard lists."""
+
     job_id: str
     title: str
     location: Optional[str] = None

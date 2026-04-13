@@ -56,6 +56,7 @@ def _row_to_dict(row: tuple, cursor) -> dict:
 # Recruiter helpers
 # ---------------------------------------------------------------------------
 
+
 def get_recruiter_by_email(email: str) -> Optional[dict]:
     conn = get_connection()
     try:
@@ -96,6 +97,7 @@ def get_recruiter(recruiter_id: str) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 # Job CRUD
 # ---------------------------------------------------------------------------
+
 
 def create_job(recruiter_id: str, data: dict) -> dict:
     """
@@ -344,9 +346,7 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
     Returns True if newly saved, False if already saved.
     """
     mongo_db = _get_mongo_db()
-    existing = mongo_db.saved_jobs.find_one(
-        {"member_id": member_id, "job_id": job_id}
-    )
+    existing = mongo_db.saved_jobs.find_one({"member_id": member_id, "job_id": job_id})
     if existing:
         return False
     mongo_db.saved_jobs.insert_one(
@@ -362,6 +362,7 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
 # ---------------------------------------------------------------------------
 # Analytics helpers
 # ---------------------------------------------------------------------------
+
 
 def _since(days: int) -> datetime:
     return datetime.now(timezone.utc) - timedelta(days=days)
@@ -426,9 +427,7 @@ def get_low_traction_jobs(
         conn.close()
 
 
-def get_city_distribution(
-    job_id: str, window_days: int = 30
-) -> List[Dict[str, Any]]:
+def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, Any]]:
     """
     City breakdown of applicants for a given job.
     Extracts city from members.location JSON column.
@@ -504,9 +503,7 @@ def get_clicks_per_job(
     ]
 
 
-def get_saves_per_day(
-    recruiter_id: str, window_days: int = 30
-) -> List[Dict[str, Any]]:
+def get_saves_per_day(recruiter_id: str, window_days: int = 30) -> List[Dict[str, Any]]:
     """
     Saved-job events per day from MongoDB event log for the recruiter's jobs.
     """

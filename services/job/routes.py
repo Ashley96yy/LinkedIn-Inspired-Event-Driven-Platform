@@ -46,6 +46,7 @@ router = APIRouter()
 # Kafka producer (fire-and-forget helper)
 # ---------------------------------------------------------------------------
 
+
 def _emit_kafka_event(
     topic: str,
     event_type: str,
@@ -72,9 +73,7 @@ def _emit_kafka_event(
                 trace_id=trace_id,
             )
         except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "Kafka emit failed for %s on %s: %s", event_type, topic, exc
-            )
+            logger.warning("Kafka emit failed for %s on %s: %s", event_type, topic, exc)
 
     threading.Thread(target=_produce, daemon=True).start()
 
@@ -92,12 +91,12 @@ def recruiter_login(req: RecruiterLoginRequest):
     recruiters from members.
     """
     recruiter = db.get_recruiter_by_email(req.email)
-    if recruiter is None or not db.verify_password(req.password, recruiter["password_hash"]):
+    if recruiter is None or not db.verify_password(
+        req.password, recruiter["password_hash"]
+    ):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    token = create_access_token(
-        {"sub": recruiter["recruiter_id"], "role": "recruiter"}
-    )
+    token = create_access_token({"sub": recruiter["recruiter_id"], "role": "recruiter"})
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -254,7 +253,10 @@ def save_job(
         actor_id=actor_id,
         entity_type="job",
         entity_id=req.job_id,
-        payload={"saved_at": str(__import__("datetime").datetime.utcnow()), "source": "job_service"},
+        payload={
+            "saved_at": str(__import__("datetime").datetime.utcnow()),
+            "source": "job_service",
+        },
     )
 
     return {"message": "Job saved successfully", "job_id": req.job_id}

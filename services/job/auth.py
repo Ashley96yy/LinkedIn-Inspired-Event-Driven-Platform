@@ -19,6 +19,7 @@ _ENV = os.getenv("ENVIRONMENT", "development")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
+
 # Shared secret — must match the Profile Service's JWT_SECRET_KEY so tokens
 # issued by either service are mutually accepted.
 def _get_jwt_secret_key() -> str:
@@ -26,7 +27,7 @@ def _get_jwt_secret_key() -> str:
     if not key and _ENV == "production":
         raise RuntimeError(
             "JWT_SECRET_KEY must be set in production. "
-            "Generate: python -c \"import secrets; print(secrets.token_urlsafe(64))\""
+            'Generate: python -c "import secrets; print(secrets.token_urlsafe(64))"'
         )
     return key or "dev-secret-DO-NOT-USE-IN-PRODUCTION"
 
