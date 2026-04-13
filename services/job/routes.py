@@ -10,6 +10,7 @@ Kafka events emitted (fire-and-forget, never block the response):
 import logging
 import threading
 from typing import List, Optional, Tuple
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -254,7 +255,7 @@ def save_job(
         entity_type="job",
         entity_id=req.job_id,
         payload={
-            "saved_at": str(__import__("datetime").datetime.utcnow()),
+            "saved_at": str(datetime.now(timezone.utc)),
             "source": "job_service",
         },
     )
