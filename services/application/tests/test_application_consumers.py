@@ -86,7 +86,7 @@ def test_handle_application_status_updated_writes_history():
     with patch("services.application.consumers._get_mongo_db", return_value=mongo_db):
         handle_application_status_updated(_status_event(), mysql_conn)
 
-    mongo_db.application_status_history.insert_one.assert_called_once()
+    mongo_db.application_status_history.update_one.assert_called_once()
     mongo_db.application_workflows.update_one.assert_called_once()
 
 
