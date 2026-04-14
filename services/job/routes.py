@@ -11,6 +11,8 @@ import logging
 import threading
 from typing import List, Optional, Tuple
 from datetime import datetime, timezone
+from shared.kafka.producer import KafkaProducer
+_kafka_producer = KafkaProducer()
 
 from fastapi import APIRouter, Depends, HTTPException
 
