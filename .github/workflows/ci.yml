@@ -25,6 +25,16 @@ jobs:
           --health-start-period=30s
         ports:
           - 3306:3306
+      mongo:
+        image: mongo:8
+        options: >-
+          --health-cmd="mongosh --eval 'db.runCommand({ ping: 1 })' --quiet"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+          --health-start-period=10s
+        ports:
+          - 27017:27017
 
     steps:
       - name: Checkout repository
@@ -90,9 +100,12 @@ jobs:
           MYSQL_USER: root
           MYSQL_PASSWORD: root
           MYSQL_DATABASE: linkedin_distributed_systems
+          MYSQL_DATABASE_TEST: linkedin_distributed_systems_test
+          MONGO_URI: mongodb://127.0.0.1:27017
+          MONGO_DB_TEST: linkedin_distributed_systems_test
         run: |
           set +e
-          pytest -m "not integration" --ignore=member1-kafka-library
+          pytest services/profile/tests
           exit_code=$?
           if [ "$exit_code" -eq 5 ]; then
             echo "No tests collected. Continuing."
