@@ -78,21 +78,6 @@ jobs:
       - name: Run Black format check
         run: black --check .
 
-      - name: Start required database services
-        run: |
-          MYSQL_ROOT_PASSWORD="${MYSQL_ROOT_PASSWORD:-root}"
-          docker compose up -d mysql mongodb
-          for i in $(seq 1 30); do
-            docker compose exec mysql mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" >/dev/null 2>&1 && break
-            echo "waiting for mysql..."
-            sleep 2
-          done
-          for i in $(seq 1 30); do
-            docker compose exec mongodb mongo --eval "db.runCommand({ ping: 1 })" >/dev/null 2>&1 && break
-            echo "waiting for mongodb..."
-            sleep 2
-          done
-
       - name: Run pytest
         env:
           MYSQL_HOST: 127.0.0.1
