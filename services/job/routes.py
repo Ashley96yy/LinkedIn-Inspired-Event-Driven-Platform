@@ -39,9 +39,9 @@ from services.job.models import (
     UpdateJobRequest,
 )
 from shared.kafka.producer import KafkaProducer
+
 logger = logging.getLogger(__name__)
 _kafka_producer = KafkaProducer()
-
 
 
 router = APIRouter()
