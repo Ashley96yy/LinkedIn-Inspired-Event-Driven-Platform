@@ -440,13 +440,12 @@ class TestSearchJobs:
         assert resp.status_code == 200
         assert len(resp.json()) <= 3
 
-    def test_search_only_returns_open_jobs(self, seeded_job, recruiter):
-        """Closed jobs must not appear in search results."""
-        close_resp = client.post(
-            "/jobs/close",
-            json={"job_id": seeded_job["job_id"]},
-            headers=_auth(recruiter["token"]),
-        )
+    def test_search_only_returns_open_jobs(self, recruiter):
+    resp = _create_job(recruiter["token"])
+    job_id = resp.json()["job_id"]
+    client.post("/jobs/close", json={"job_id": job_id}, headers=_auth(recruiter["token"]))
+    search_resp = client.post("/jobs/search", json={})
+    assert job_id not in [j["job_id"] for j in search_resp.json()]
         # job may already be closed from another test — that's fine
         assert close_resp.status_code in (200, 404)
 
