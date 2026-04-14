@@ -11,8 +11,7 @@ import logging
 import threading
 from typing import List, Optional, Tuple
 from datetime import datetime, timezone
-from shared.kafka.producer import KafkaProducer
-_kafka_producer = KafkaProducer()
+
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -39,8 +38,11 @@ from services.job.models import (
     TopJobsRequest,
     UpdateJobRequest,
 )
-
+from shared.kafka.producer import KafkaProducer
 logger = logging.getLogger(__name__)
+_kafka_producer = KafkaProducer()
+
+
 
 router = APIRouter()
 

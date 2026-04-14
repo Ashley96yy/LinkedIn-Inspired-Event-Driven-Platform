@@ -441,18 +441,15 @@ class TestSearchJobs:
         assert len(resp.json()) <= 3
 
     def test_search_only_returns_open_jobs(self, recruiter):
-    resp = _create_job(recruiter["token"])
-    job_id = resp.json()["job_id"]
-    client.post("/jobs/close", json={"job_id": job_id}, headers=_auth(recruiter["token"]))
-    search_resp = client.post("/jobs/search", json={})
-    assert job_id not in [j["job_id"] for j in search_resp.json()]
-        # job may already be closed from another test — that's fine
-        assert close_resp.status_code in (200, 404)
-
-        resp = client.post("/jobs/search", json={})
-        job_ids = [j["job_id"] for j in resp.json()]
-        # seeded_job is now closed, should not appear
-        assert seeded_job["job_id"] not in job_ids
+        resp = _create_job(recruiter["token"])
+        job_id = resp.json()["job_id"]
+        client.post(
+            "/jobs/close",
+            json={"job_id": job_id},
+            headers=_auth(recruiter["token"]),
+        )
+        search_resp = client.post("/jobs/search", json={})
+        assert job_id not in [j["job_id"] for j in search_resp.json()]
 
     def test_search_no_auth_required(self):
         """Search is a public endpoint."""
