@@ -1,4 +1,5 @@
 name: CI
+
 on:
   push:
     branches:
@@ -35,19 +36,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Upgrade pip
-        run: python -m pip install --upgrade pip
-
-      - name: Install project dependencies
+      - name: Install dependencies
         run: |
-          if [ -f requirements.txt ]; then
-            pip install -r requirements.txt
-          else
-            echo "No requirements.txt found, skipping."
-          fi
-
-      - name: Install CI tooling
-        run: pip install ruff pytest mysql-connector-python
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff black pytest
 
       - name: Wait for MySQL to be ready
         run: |
@@ -64,41 +57,19 @@ jobs:
 
       - name: Run Ruff
         run: ruff check .
-        
-      - name: Run Black format check
+
+      - name: Run Black check
         run: black --check .
 
-      - name: Start required database services
-        run: |
-          MYSQL_ROOT_PASSWORD="${MYSQL_ROOT_PASSWORD:-root}"
-          docker compose up -d mysql mongodb
-          for i in $(seq 1 30); do
-            docker compose exec mysql mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" >/dev/null 2>&1 && break
-            echo "waiting for mysql..."
-            sleep 2
-          done
-          for i in $(seq 1 30); do
-            docker compose exec mongodb mongo --eval "db.runCommand({ ping: 1 })" >/dev/null 2>&1 && break
-            echo "waiting for mongodb..."
-            sleep 2
-          done
-
-      - name: Run pytest
+      - name: Run pytest (shared library tests only)
         env:
           MYSQL_HOST: 127.0.0.1
           MYSQL_PORT: 3306
           MYSQL_USER: root
           MYSQL_PASSWORD: root
           MYSQL_DATABASE: linkedin_distributed_systems
-        run: |
-          set +e
-          pytest -m "not integration" --ignore=member1-kafka-library
-          exit_code=$?
-          if [ "$exit_code" -eq 5 ]; then
-            echo "No tests collected. Continuing."
-            exit 0
-          fi
-          exit "$exit_code"
+        run: pytest tests/ -v
 
       - name: Docker Compose validation
         run: docker compose config -q
+
