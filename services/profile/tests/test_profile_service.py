@@ -312,9 +312,7 @@ class TestDeleteMember:
         assert resp.status_code in (401, 403)
 
     def test_delete_no_auth(self):
-        resp = client.post(
-            "/members/delete", json={"member_id": "any-id"}
-        )
+        resp = client.post("/members/delete", json={"member_id": "any-id"})
         assert resp.status_code in (401, 403)
 
 
@@ -356,9 +354,7 @@ class TestSearchMembers:
 
     def test_search_empty(self):
         _, token = _create_and_login()
-        resp = client.post(
-            "/members/search", json={}, headers=_auth_header(token)
-        )
+        resp = client.post("/members/search", json={}, headers=_auth_header(token))
         assert resp.status_code == 200
         assert isinstance(resp.json(), list)
 

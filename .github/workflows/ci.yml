@@ -72,4 +72,3 @@ jobs:
 
       - name: Docker Compose validation
         run: docker compose config -q
-
