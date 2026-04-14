@@ -63,10 +63,7 @@ def _emit_kafka_event(
 
     def _produce():
         try:
-            from shared.kafka.producer import KafkaProducer
-
-            producer = KafkaProducer()
-            producer.produce_event(
+            _kafka_producer.produce_event(
                 topic=topic,
                 event_type=event_type,
                 actor_id=actor_id,
