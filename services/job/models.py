@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 
 class RecruiterLoginRequest(BaseModel):
-    email: str
+    email: EmailStr
     password: str
 
 
