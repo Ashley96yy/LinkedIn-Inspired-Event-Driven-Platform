@@ -18,7 +18,7 @@ def _get_jwt_secret_key() -> str:
     if not key and _ENV == "production":
         raise RuntimeError(
             "JWT_SECRET_KEY environment variable must be set in production. "
-            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(64))"'
+            "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(64))\""
         )
     return key or "dev-secret-DO-NOT-USE-IN-PRODUCTION"
 
