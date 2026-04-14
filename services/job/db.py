@@ -346,16 +346,18 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
     Returns True if newly saved, False if already saved.
     """
     mongo_db = _get_mongo_db()
-    existing = mongo_db.saved_jobs.find_one({"member_id": member_id, "job_id": job_id})
-    if existing:
+    mongo_db = _get_mongo_db()
+    try:
+        mongo_db.saved_jobs.insert_one(
+            {
+                "member_id": member_id,
+                "job_id": job_id,
+                "saved_at": datetime.now(timezone.utc),
+            }
+        )
+        return True
+    except DuplicateKeyError:
         return False
-    mongo_db.saved_jobs.insert_one(
-        {
-            "member_id": member_id,
-            "job_id": job_id,
-            "saved_at": datetime.now(timezone.utc),
-        }
-    )
     return True
 
 
