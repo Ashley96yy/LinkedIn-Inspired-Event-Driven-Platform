@@ -20,7 +20,11 @@ class SubmitApplicationRequest(BaseModel):
     resume_text: Optional[str] = None
     cover_letter: Optional[str] = None
     answers: Optional[dict[str, Any]] = None
-    idempotency_key: Optional[str] = Field(None, min_length=1, max_length=255)
+    idempotency_key: Optional[str] = Field(
+        None,
+        min_length=1,
+        max_length=255,
+    )
 
 
 class GetApplicationRequest(BaseModel):
