@@ -6,7 +6,7 @@ Handles MySQL reads/writes for job applications and MongoDB note storage.
 import json
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Optional
 
 import mysql.connector
 from mysql.connector import IntegrityError
