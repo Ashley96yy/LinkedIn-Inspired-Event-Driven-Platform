@@ -442,7 +442,7 @@ def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, 
             """
             SELECT
                 COALESCE(
-                    JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.city')),
+                    COALESCE(TRIM(SUBSTRING_INDEX(m.location, ',', 1)),
                     'Unknown'
                 ) AS city,
                 COUNT(*) AS applications
