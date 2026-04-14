@@ -214,14 +214,16 @@ def update_application_status(
         conn.commit()
 
         if reason:
-            _get_mongo_db().application_notes.insert_one({
-                "note_id": str(uuid.uuid4()),
-                "application_id": application_id,
-                "recruiter_id": updated_by,
-                "note": reason,
-                "note_type": "status_reason",
-                "created_at": datetime.now(timezone.utc),
-            })
+            _get_mongo_db().application_notes.insert_one(
+                {
+                    "note_id": str(uuid.uuid4()),
+                    "application_id": application_id,
+                    "recruiter_id": updated_by,
+                    "note": reason,
+                    "note_type": "status_reason",
+                    "created_at": datetime.now(timezone.utc),
+                }
+            )
 
         return {
             "application_id": application_id,
@@ -253,14 +255,16 @@ def add_application_note(application_id: str, recruiter_id: str, note: str) -> d
     finally:
         conn.close()
 
-    _get_mongo_db().application_notes.insert_one({
-        "note_id": str(uuid.uuid4()),
-        "application_id": application_id,
-        "recruiter_id": recruiter_id,
-        "note": note,
-        "note_type": "recruiter_note",
-        "created_at": datetime.now(timezone.utc),
-    })
+    _get_mongo_db().application_notes.insert_one(
+        {
+            "note_id": str(uuid.uuid4()),
+            "application_id": application_id,
+            "recruiter_id": recruiter_id,
+            "note": note,
+            "note_type": "recruiter_note",
+            "created_at": datetime.now(timezone.utc),
+        }
+    )
 
     return {
         "application_id": application_id,

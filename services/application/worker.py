@@ -43,4 +43,6 @@ if __name__ == "__main__":
     elif mode == "status":
         run_status_worker()
     else:
-        raise SystemExit("Usage: python -m services.application.worker [submitted|status]")
+        raise SystemExit(
+            "Usage: python -m services.application.worker [submitted|status]"
+        )

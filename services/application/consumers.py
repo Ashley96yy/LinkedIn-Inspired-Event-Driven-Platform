@@ -89,17 +89,19 @@ def handle_application_status_updated(event: dict, mysql_conn) -> None:
     cursor.close()
 
     mongo_db = _get_mongo_db()
-    mongo_db.application_status_history.insert_one({
-        "trace_id": event["trace_id"],
-        "application_id": application_id,
-        "old_status": payload.get("old_status"),
-        "new_status": new_status,
-        "updated_by": payload.get("updated_by"),
-        "reason": payload.get("reason"),
-        "event_type": event["event_type"],
-        "idempotency_key": event["idempotency_key"],
-        "created_at": datetime.now(timezone.utc),
-    })
+    mongo_db.application_status_history.insert_one(
+        {
+            "trace_id": event["trace_id"],
+            "application_id": application_id,
+            "old_status": payload.get("old_status"),
+            "new_status": new_status,
+            "updated_by": payload.get("updated_by"),
+            "reason": payload.get("reason"),
+            "event_type": event["event_type"],
+            "idempotency_key": event["idempotency_key"],
+            "created_at": datetime.now(timezone.utc),
+        }
+    )
     mongo_db.application_workflows.update_one(
         {"application_id": application_id},
         {

@@ -12,6 +12,7 @@ from pydantic import BaseModel, EmailStr, Field
 # Request models
 # ---------------------------------------------------------------------------
 
+
 class CreateMemberRequest(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=100)
     last_name: str = Field(..., min_length=1, max_length=100)
@@ -67,6 +68,7 @@ class MemberDashboardRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Response models
 # ---------------------------------------------------------------------------
+
 
 class LoginRequest(BaseModel):
     email: EmailStr
