@@ -64,7 +64,7 @@ jobs:
 
       - name: Run Ruff
         run: ruff check .
-        
+
       - name: Run Black format check
         run: black --check .
 
