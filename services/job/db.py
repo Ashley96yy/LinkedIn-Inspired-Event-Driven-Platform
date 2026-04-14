@@ -12,6 +12,7 @@ import mysql.connector
 from mysql.connector import IntegrityError
 from passlib.context import CryptContext
 from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
 
