@@ -1,0 +1,576 @@
+"""
+Database access layer for the Job Service.
+MySQL for job CRUD; MongoDB for analytics (views, saves from Kafka event log).
+"""
+
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+import mysql.connector
+from mysql.connector import IntegrityError
+from passlib.context import CryptContext
+from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
+
+from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+_mongo_client: Optional[MongoClient] = None
+
+
+def _get_mongo_db():
+    global _mongo_client
+    if _mongo_client is None:
+        _mongo_client = MongoClient(MONGO_URI)
+    return _mongo_client[MONGO_DB]
+
+
+def get_connection():
+    return mysql.connector.connect(**MYSQL_CONFIG)
+
+
+def verify_password(plain: str, hashed: str) -> bool:
+    return pwd_context.verify(plain, hashed)
+
+
+def _row_to_dict(row: tuple, cursor) -> dict:
+    columns = [desc[0] for desc in cursor.description]
+    d = dict(zip(columns, row))
+    if "skills_required" in d and isinstance(d["skills_required"], str):
+        try:
+            d["skills_required"] = json.loads(d["skills_required"])
+        except (json.JSONDecodeError, TypeError):
+            d["skills_required"] = []
+    for col in ("posted_at", "created_at", "updated_at"):
+        if col in d and d[col] is not None:
+            d[col] = str(d[col])
+    for col in ("salary_min", "salary_max"):
+        if col in d and d[col] is not None:
+            d[col] = float(d[col])
+    return d
+
+
+# ---------------------------------------------------------------------------
+# Recruiter helpers
+# ---------------------------------------------------------------------------
+
+
+def get_recruiter_by_email(email: str) -> Optional[dict]:
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT recruiter_id, email, password_hash, company_name, first_name, last_name, role "
+            "FROM recruiters WHERE email = %s",
+            (email,),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        cols = [d[0] for d in cursor.description]
+        return dict(zip(cols, row))
+    finally:
+        conn.close()
+
+
+def get_recruiter(recruiter_id: str) -> Optional[dict]:
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT recruiter_id, email, company_name, company_industry, company_size, "
+            "first_name, last_name, phone, role "
+            "FROM recruiters WHERE recruiter_id = %s",
+            (recruiter_id,),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        cols = [d[0] for d in cursor.description]
+        return dict(zip(cols, row))
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Job CRUD
+# ---------------------------------------------------------------------------
+
+
+def create_job(recruiter_id: str, data: dict) -> dict:
+    """
+    Insert a new job posting.
+    Returns the created job dict.
+    Raises ValueError if employment_type or work_mode is invalid.
+    """
+    job_id = str(uuid.uuid4())
+    conn = get_connection()
+    try:
+        # Resolve company_id from recruiter record
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT company_id FROM recruiters WHERE recruiter_id = %s", (recruiter_id,)
+        )
+        row = cursor.fetchone()
+        company_id = row[0] if row else None
+
+        skills_json = (
+            json.dumps(data.get("skills_required"))
+            if data.get("skills_required")
+            else None
+        )
+
+        cursor.execute(
+            """
+            INSERT INTO jobs (
+                job_id, company_id, recruiter_id,
+                title, description, seniority_level,
+                employment_type, location, work_mode,
+                industry, skills_required,
+                salary_min, salary_max, salary_currency,
+                status, posted_at
+            ) VALUES (
+                %s, %s, %s,
+                %s, %s, %s,
+                %s, %s, %s,
+                %s, %s,
+                %s, %s, %s,
+                'open', NOW()
+            )
+            """,
+            (
+                job_id,
+                company_id,
+                recruiter_id,
+                data["title"],
+                data["description"],
+                data.get("seniority_level"),
+                data.get("employment_type", "full_time"),
+                data["location"],
+                data.get("work_mode"),
+                data.get("industry"),
+                skills_json,
+                data.get("salary_min"),
+                data.get("salary_max"),
+                data.get("salary_currency", "USD"),
+            ),
+        )
+        conn.commit()
+    except IntegrityError as e:
+        conn.rollback()
+        raise ValueError(f"Failed to create job: {e}") from e
+    finally:
+        conn.close()
+
+    return get_job(job_id)
+
+
+def get_job(job_id: str) -> Optional[dict]:
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM jobs WHERE job_id = %s", (job_id,))
+        row = cursor.fetchone()
+        return None if row is None else _row_to_dict(row, cursor)
+    finally:
+        conn.close()
+
+
+def update_job(job_id: str, recruiter_id: str, updates: dict) -> Optional[dict]:
+    """
+    Update allowed fields on a job the recruiter owns.
+    Returns updated job or None if not found / not owned.
+    Raises ValueError on duplicate / integrity errors.
+    """
+    # Remove non-updatable keys
+    updates.pop("job_id", None)
+    updates.pop("recruiter_id", None)
+    updates.pop("company_id", None)
+
+    fields = {k: v for k, v in updates.items() if v is not None}
+    if not fields:
+        return get_job(job_id)
+
+    if "skills_required" in fields:
+        fields["skills_required"] = json.dumps(fields["skills_required"])
+
+    set_clause = ", ".join(f"{k} = %s" for k in fields)
+    values = list(fields.values()) + [job_id, recruiter_id]
+
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"UPDATE jobs SET {set_clause} WHERE job_id = %s AND recruiter_id = %s",
+            values,
+        )
+        if cursor.rowcount == 0:
+            conn.rollback()
+            return None
+        conn.commit()
+    except IntegrityError as e:
+        conn.rollback()
+        raise ValueError(str(e)) from e
+    finally:
+        conn.close()
+
+    return get_job(job_id)
+
+
+def close_job(job_id: str, recruiter_id: str) -> Optional[dict]:
+    """
+    Transition job status from open → closed.
+    Returns updated job or None if not found / not owned.
+    """
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE jobs SET status = 'closed' "
+            "WHERE job_id = %s AND recruiter_id = %s AND status = 'open'",
+            (job_id, recruiter_id),
+        )
+        if cursor.rowcount == 0:
+            conn.rollback()
+            return None
+        conn.commit()
+    finally:
+        conn.close()
+
+    return get_job(job_id)
+
+
+def search_jobs(
+    keyword: Optional[str] = None,
+    location: Optional[str] = None,
+    employment_type: Optional[str] = None,
+    industry: Optional[str] = None,
+    work_mode: Optional[str] = None,
+    seniority_level: Optional[str] = None,
+    salary_min: Optional[float] = None,
+    salary_max: Optional[float] = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> List[dict]:
+    conditions: List[str] = ["status = 'open'"]
+    params: List[Any] = []
+
+    if keyword:
+        conditions.append("(title LIKE %s OR description LIKE %s OR industry LIKE %s)")
+        kw = f"%{keyword}%"
+        params.extend([kw, kw, kw])
+
+    if location:
+        conditions.append("location LIKE %s")
+        params.append(f"%{location}%")
+
+    if employment_type:
+        conditions.append("employment_type = %s")
+        params.append(employment_type)
+
+    if industry:
+        conditions.append("industry LIKE %s")
+        params.append(f"%{industry}%")
+
+    if work_mode:
+        conditions.append("work_mode = %s")
+        params.append(work_mode)
+
+    if seniority_level:
+        conditions.append("seniority_level = %s")
+        params.append(seniority_level)
+
+    if salary_min is not None:
+        conditions.append("(salary_max IS NULL OR salary_max >= %s)")
+        params.append(salary_min)
+
+    if salary_max is not None:
+        conditions.append("(salary_min IS NULL OR salary_min <= %s)")
+        params.append(salary_max)
+
+    where = "WHERE " + " AND ".join(conditions)
+    params.extend([limit, offset])
+
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"SELECT * FROM jobs {where} ORDER BY posted_at DESC LIMIT %s OFFSET %s",
+            params,
+        )
+        rows = cursor.fetchall()
+        return [_row_to_dict(r, cursor) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_jobs_by_recruiter(
+    recruiter_id: str, limit: int = 20, offset: int = 0
+) -> List[dict]:
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT * FROM jobs WHERE recruiter_id = %s "
+            "ORDER BY posted_at DESC LIMIT %s OFFSET %s",
+            (recruiter_id, limit, offset),
+        )
+        rows = cursor.fetchall()
+        return [_row_to_dict(r, cursor) for r in rows]
+    finally:
+        conn.close()
+
+
+def increment_job_views(job_id: str) -> None:
+    """Fire-and-forget view count bump. Silently ignores failures."""
+    try:
+        conn = get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "UPDATE jobs SET views_count = views_count + 1 WHERE job_id = %s",
+                (job_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass  # Non-critical; don't fail the request
+
+
+def save_job_for_member(member_id: str, job_id: str) -> bool:
+    """
+    Record a job save in MongoDB (used for analytics).
+    Returns True if newly saved, False if already saved.
+    """
+    mongo_db = _get_mongo_db()
+    mongo_db = _get_mongo_db()
+    try:
+        mongo_db.saved_jobs.insert_one(
+            {
+                "member_id": member_id,
+                "job_id": job_id,
+                "saved_at": datetime.now(timezone.utc),
+            }
+        )
+        return True
+    except DuplicateKeyError:
+        return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Analytics helpers
+# ---------------------------------------------------------------------------
+
+
+def _since(days: int) -> datetime:
+    return datetime.now(timezone.utc) - timedelta(days=days)
+
+
+def get_top_jobs_by_applications(
+    recruiter_id: str, limit: int = 10, window_days: int = 30
+) -> List[Dict[str, Any]]:
+    """Top N jobs owned by recruiter ranked by application count in window."""
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT j.job_id, j.title, COUNT(a.application_id) AS app_count
+            FROM jobs j
+            LEFT JOIN applications a
+                ON j.job_id = a.job_id
+                AND a.created_at >= %s
+            WHERE j.recruiter_id = %s
+            GROUP BY j.job_id, j.title
+            ORDER BY app_count DESC
+            LIMIT %s
+            """,
+            (_since(window_days), recruiter_id, limit),
+        )
+        return [
+            {"job_id": r[0], "title": r[1], "applications": r[2]}
+            for r in cursor.fetchall()
+        ]
+    finally:
+        conn.close()
+
+
+def get_low_traction_jobs(
+    recruiter_id: str, limit: int = 5, window_days: int = 30
+) -> List[Dict[str, Any]]:
+    """Open jobs with the fewest applications (sorted ascending)."""
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT j.job_id, j.title, COUNT(a.application_id) AS app_count
+            FROM jobs j
+            LEFT JOIN applications a
+                ON j.job_id = a.job_id
+                AND a.created_at >= %s
+            WHERE j.recruiter_id = %s
+              AND j.status = 'open'
+            GROUP BY j.job_id, j.title
+            ORDER BY app_count ASC
+            LIMIT %s
+            """,
+            (_since(window_days), recruiter_id, limit),
+        )
+        return [
+            {"job_id": r[0], "title": r[1], "applications": r[2]}
+            for r in cursor.fetchall()
+        ]
+    finally:
+        conn.close()
+
+
+def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, Any]]:
+    """
+    City breakdown of applicants for a given job.
+    Extracts city from members.location JSON column.
+    """
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT
+                COALESCE(
+                    COALESCE(TRIM(SUBSTRING_INDEX(m.location, ',', 1)),
+                    'Unknown'
+                ) AS city,
+                COUNT(*) AS applications
+            FROM applications a
+            JOIN members m ON a.member_id = m.member_id
+            WHERE a.job_id = %s
+              AND a.created_at >= %s
+            GROUP BY city
+            ORDER BY applications DESC
+            LIMIT 50
+            """,
+            (job_id, _since(window_days)),
+        )
+        return [{"city": r[0], "applications": r[1]} for r in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
+def get_clicks_per_job(
+    recruiter_id: str, window_days: int = 30
+) -> List[Dict[str, Any]]:
+    """
+    Clicks (job.viewed events) per job from MongoDB event log.
+    Returns a list ordered by most-clicked.
+    """
+    # Get the recruiter's job IDs from MySQL first
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT job_id, title FROM jobs WHERE recruiter_id = %s",
+            (recruiter_id,),
+        )
+        jobs_map = {r[0]: r[1] for r in cursor.fetchall()}
+    finally:
+        conn.close()
+
+    if not jobs_map:
+        return []
+
+    mongo_db = _get_mongo_db()
+    pipeline = [
+        {
+            "$match": {
+                "event_type": "job.viewed",
+                "entity.entity_id": {"$in": list(jobs_map.keys())},
+                "timestamp": {"$gte": _since(window_days)},
+            }
+        },
+        {"$group": {"_id": "$entity.entity_id", "clicks": {"$sum": 1}}},
+        {"$sort": {"clicks": -1}},
+    ]
+    result = list(mongo_db.events.aggregate(pipeline))
+    return [
+        {
+            "job_id": r["_id"],
+            "title": jobs_map.get(r["_id"], "Unknown"),
+            "clicks": r["clicks"],
+        }
+        for r in result
+    ]
+
+
+def get_saves_per_day(recruiter_id: str, window_days: int = 30) -> List[Dict[str, Any]]:
+    """
+    Saved-job events per day from MongoDB event log for the recruiter's jobs.
+    """
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT job_id FROM jobs WHERE recruiter_id = %s", (recruiter_id,)
+        )
+        job_ids = [r[0] for r in cursor.fetchall()]
+    finally:
+        conn.close()
+
+    if not job_ids:
+        return []
+
+    mongo_db = _get_mongo_db()
+    pipeline = [
+        {
+            "$match": {
+                "event_type": "job.saved",
+                "entity.entity_id": {"$in": job_ids},
+                "timestamp": {"$gte": _since(window_days)},
+            }
+        },
+        {
+            "$group": {
+                "_id": {
+                    "$dateToString": {
+                        "format": "%Y-%m-%d",
+                        "date": "$timestamp",
+                    }
+                },
+                "saves": {"$sum": 1},
+            }
+        },
+        {"$sort": {"_id": 1}},
+    ]
+    result = list(mongo_db.events.aggregate(pipeline))
+    return [{"date": r["_id"], "saves": r["saves"]} for r in result]
+
+
+def get_recruiter_dashboard(
+    recruiter_id: str, window_days: int = 30
+) -> Optional[Dict[str, Any]]:
+    """Aggregate all dashboard metrics for a recruiter."""
+    # Verify recruiter exists
+    if get_recruiter(recruiter_id) is None:
+        return None
+
+    # Use first job for city distribution (most-applied job)
+    top = get_top_jobs_by_applications(recruiter_id, limit=10, window_days=window_days)
+    top_job_id = top[0]["job_id"] if top else None
+
+    return {
+        "recruiter_id": recruiter_id,
+        "window_days": window_days,
+        "top_jobs_by_applications": top,
+        "low_traction_jobs": get_low_traction_jobs(
+            recruiter_id, limit=5, window_days=window_days
+        ),
+        "city_distribution": (
+            get_city_distribution(top_job_id, window_days) if top_job_id else []
+        ),
+        "clicks_per_job": get_clicks_per_job(recruiter_id, window_days),
+        "saves_per_day": get_saves_per_day(recruiter_id, window_days),
+    }
