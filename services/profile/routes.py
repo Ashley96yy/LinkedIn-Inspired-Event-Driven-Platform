@@ -70,20 +70,18 @@ def get_member(
     if req.member_id != current_member:
         try:
             mongo_db = db._get_mongo_db()
-            mongo_db.events.insert_one(
-                {
-                    "event_type": "profile.viewed",
-                    "trace_id": str(uuid.uuid4()),
-                    "timestamp": datetime.now(timezone.utc),
-                    "actor_id": current_member,
-                    "entity": {
-                        "entity_type": "member",
-                        "entity_id": req.member_id,
-                    },
-                    "payload": {"source": "profile_service"},
-                    "idempotency_key": str(uuid.uuid4()),
-                }
-            )
+            mongo_db.events.insert_one({
+                "event_type": "profile.viewed",
+                "trace_id": str(uuid.uuid4()),
+                "timestamp": datetime.now(timezone.utc),
+                "actor_id": current_member,
+                "entity": {
+                    "entity_type": "member",
+                    "entity_id": req.member_id,
+                },
+                "payload": {"source": "profile_service"},
+                "idempotency_key": str(uuid.uuid4()),
+            })
         except Exception:
             logger.warning("Failed to record profile view event", exc_info=True)
 
@@ -138,7 +136,9 @@ def search_members(
     return results
 
 
-@router.post("/analytics/member/dashboard", response_model=MemberDashboardResponse)
+@router.post(
+    "/analytics/member/dashboard", response_model=MemberDashboardResponse
+)
 def member_dashboard(
     req: MemberDashboardRequest,
     current_member: str = Depends(get_current_member),

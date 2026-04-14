@@ -56,7 +56,6 @@ def _row_to_dict(row: tuple, cursor) -> dict:
 # CRUD
 # ---------------------------------------------------------------------------
 
-
 def create_member(data: dict) -> dict:
     """Insert a new member. Raises ValueError on duplicate email."""
     member_id = str(uuid.uuid4())
@@ -187,7 +186,6 @@ def delete_member(member_id: str) -> bool:
 # Search
 # ---------------------------------------------------------------------------
 
-
 def search_members(
     skill: Optional[str] = None,
     location: Optional[str] = None,
@@ -233,7 +231,6 @@ def search_members(
 # Dashboard
 # ---------------------------------------------------------------------------
 
-
 def get_member_dashboard(member_id: str) -> Optional[dict]:
     """Profile views (last 30 days from MongoDB events) + application status breakdown."""
     conn = get_connection()
@@ -251,13 +248,11 @@ def get_member_dashboard(member_id: str) -> Optional[dict]:
         # ── Profile views (last 30 days) from MongoDB events ──
         mongo_db = _get_mongo_db()
         thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
-        profile_views_30d = mongo_db.events.count_documents(
-            {
-                "event_type": "profile.viewed",
-                "entity.entity_id": member_id,
-                "timestamp": {"$gte": thirty_days_ago},
-            }
-        )
+        profile_views_30d = mongo_db.events.count_documents({
+            "event_type": "profile.viewed",
+            "entity.entity_id": member_id,
+            "timestamp": {"$gte": thirty_days_ago},
+        })
 
         # ── Application status breakdown from MySQL ──
         cursor.execute(
