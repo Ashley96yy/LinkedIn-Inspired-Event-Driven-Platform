@@ -211,6 +211,25 @@ def test_cache_key_different_params_differ():
     assert k1 != k2
 
 
+def test_pattern_member_returns_scoped_keys():
+    """pattern_member should return specific key prefixes, not a wildcard."""
+    keys = CacheKey.pattern_member("abc-123")
+    assert isinstance(keys, tuple)
+    assert "profile:abc-123" in keys
+    assert "dashboard:member:abc-123" in keys
+    # Must NOT contain a bare wildcard like *:abc-123
+    for k in keys:
+        assert "*" not in k
+
+
+def test_pattern_job_returns_scoped_keys():
+    keys = CacheKey.pattern_job("job-456")
+    assert isinstance(keys, tuple)
+    assert "job:job-456" in keys
+    for k in keys:
+        assert "*" not in k
+
+
 # ---------------------------------------------------------------------------
 # TTL config
 # ---------------------------------------------------------------------------

@@ -46,23 +46,22 @@ class CacheKey:
 
     # ── Search results ────────────────────────────────────────────────
     @staticmethod
-    def job_search(**params: Any) -> str:
-        """Deterministic key from search params. Same filters → same key."""
+    def _param_hash(params: dict) -> str:
+        """Deterministic short hash of search params (sha256, FIPS-safe)."""
         stable = json.dumps(
             {k: v for k, v in sorted(params.items()) if v is not None},
             sort_keys=True,
         )
-        digest = hashlib.md5(stable.encode()).hexdigest()[:12]
-        return f"job_search:{digest}"
+        return hashlib.sha256(stable.encode()).hexdigest()[:12]
+
+    @staticmethod
+    def job_search(**params: Any) -> str:
+        """Deterministic key from search params. Same filters → same key."""
+        return f"job_search:{CacheKey._param_hash(params)}"
 
     @staticmethod
     def member_search(**params: Any) -> str:
-        stable = json.dumps(
-            {k: v for k, v in sorted(params.items()) if v is not None},
-            sort_keys=True,
-        )
-        digest = hashlib.md5(stable.encode()).hexdigest()[:12]
-        return f"member_search:{digest}"
+        return f"member_search:{CacheKey._param_hash(params)}"
 
     # ── Recruiter-scoped lists ────────────────────────────────────────
     @staticmethod
@@ -74,10 +73,14 @@ class CacheKey:
     PATTERN_ALL_MEMBER_SEARCHES = "member_search:*"
 
     @staticmethod
-    def pattern_member(member_id: str) -> str:
-        """Matches all keys related to a member (profile + dashboard)."""
-        return f"*:{member_id}"
+    def pattern_member(member_id: str) -> tuple[str, ...]:
+        """All keys related to a member — scoped to avoid cross-domain collisions."""
+        return (
+            f"profile:{member_id}",
+            f"dashboard:member:{member_id}",
+        )
 
     @staticmethod
-    def pattern_job(job_id: str) -> str:
-        return f"*:{job_id}"
+    def pattern_job(job_id: str) -> tuple[str, ...]:
+        """All keys related to a job."""
+        return (f"job:{job_id}",)

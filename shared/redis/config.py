@@ -9,12 +9,22 @@ services use it).
 
 import os
 
+# Normalize empty REDIS_PASSWORD to None — .env files commonly set
+# REDIS_PASSWORD= (empty), and redis-py would attempt AUTH with an
+# empty string, which fails.
+_redis_password = os.getenv("REDIS_PASSWORD")
+_redis_password = _redis_password or None
+
 REDIS_CONFIG = {
     "host": os.getenv("REDIS_HOST", "127.0.0.1"),
     "port": int(os.getenv("REDIS_PORT", "6380")),
     "db": int(os.getenv("REDIS_DB", "0")),
-    "password": os.getenv("REDIS_PASSWORD", None),
+    "password": _redis_password,
     "decode_responses": True,
+    # Socket timeouts ensure cache operations fail fast when Redis is
+    # unreachable, preserving the fail-open guarantee.
+    "socket_connect_timeout": float(os.getenv("REDIS_SOCKET_CONNECT_TIMEOUT", "1.0")),
+    "socket_timeout": float(os.getenv("REDIS_SOCKET_TIMEOUT", "1.0")),
 }
 
 # Default TTLs (seconds) — tuned per access pattern.
