@@ -185,3 +185,5 @@ Prerequisites: MySQL running, schema applied (`schema.sql` + `alter_schema.sql`)
 | Recruiter updating another's job | `404 Not Found` (ownership enforced at DB query level) |
 | Kafka publish failure | Logged as warning, HTTP response still succeeds |
 | DB connection error | `500 Internal Server Error` |
+<img width="1115" height="991" alt="image" src="https://github.com/user-attachments/assets/d81fb34a-a0dc-42ac-890a-b06878761ca8" />
+
