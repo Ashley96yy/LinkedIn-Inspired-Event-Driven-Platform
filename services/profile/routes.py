@@ -4,13 +4,13 @@ All endpoints use POST as specified in the project API contract.
 """
 
 import logging
-import uuid
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from services.profile import db
 from services.profile.auth import create_access_token, get_current_member
+from shared.events.event_types import EntityType, EventType, TOPIC_FOR_EVENT
+from shared.kafka.producer import KafkaProducer
 from services.profile.models import (
     CreateMemberRequest,
     DeleteMemberRequest,
@@ -26,6 +26,8 @@ from services.profile.models import (
 
 logger = logging.getLogger(__name__)
 
+producer = KafkaProducer()
+
 router = APIRouter()
 
 
@@ -38,6 +40,23 @@ def create_member(req: CreateMemberRequest):
         member = db.create_member(req.model_dump())
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
+
+    try:
+        producer.produce_event(
+            topic=TOPIC_FOR_EVENT[EventType.PROFILE_CREATED],
+            event_type=EventType.PROFILE_CREATED,
+            actor_id=member["member_id"],
+            entity_type=EntityType.MEMBER,
+            entity_id=member["member_id"],
+            payload={
+                "email": member["email"],
+                "first_name": member["first_name"],
+                "last_name": member["last_name"],
+            },
+        )
+    except Exception as e:
+        logger.error("Failed to publish profile created event: %s", e)
+
     return member
 
 
@@ -66,26 +85,19 @@ def get_member(
     if member is None:
         raise HTTPException(status_code=404, detail="Member not found")
 
-    # Record profile view event in MongoDB (fire-and-forget)
+    # Emit profile-viewed event for downstream consumers (e.g. analytics)
     if req.member_id != current_member:
         try:
-            mongo_db = db._get_mongo_db()
-            mongo_db.events.insert_one(
-                {
-                    "event_type": "profile.viewed",
-                    "trace_id": str(uuid.uuid4()),
-                    "timestamp": datetime.now(timezone.utc),
-                    "actor_id": current_member,
-                    "entity": {
-                        "entity_type": "member",
-                        "entity_id": req.member_id,
-                    },
-                    "payload": {"source": "profile_service"},
-                    "idempotency_key": str(uuid.uuid4()),
-                }
+            producer.produce_event(
+                topic=TOPIC_FOR_EVENT[EventType.PROFILE_VIEWED],
+                event_type=EventType.PROFILE_VIEWED,
+                actor_id=current_member,
+                entity_type=EntityType.MEMBER,
+                entity_id=req.member_id,
+                payload={"source": "profile_service"},
             )
-        except Exception:
-            logger.warning("Failed to record profile view event", exc_info=True)
+        except Exception as e:
+            logger.warning("Failed to publish profile viewed event: %s", e)
 
     return member
 
@@ -105,6 +117,21 @@ def update_member(
         raise HTTPException(status_code=409, detail=str(e))
     if member is None:
         raise HTTPException(status_code=404, detail="Member not found")
+
+    try:
+        updated_fields = list(req.model_dump(exclude_unset=True).keys())
+        updated_fields = [f for f in updated_fields if f != "member_id"]
+        producer.produce_event(
+            topic=TOPIC_FOR_EVENT[EventType.PROFILE_UPDATED],
+            event_type=EventType.PROFILE_UPDATED,
+            actor_id=req.member_id,
+            entity_type=EntityType.MEMBER,
+            entity_id=req.member_id,
+            payload={"updated_fields": updated_fields},
+        )
+    except Exception as e:
+        logger.error("Failed to publish profile updated event: %s", e)
+
     return member
 
 
@@ -120,6 +147,19 @@ def delete_member(
     deleted = db.delete_member(req.member_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Member not found")
+
+    try:
+        producer.produce_event(
+            topic=TOPIC_FOR_EVENT[EventType.PROFILE_DELETED],
+            event_type=EventType.PROFILE_DELETED,
+            actor_id=req.member_id,
+            entity_type=EntityType.MEMBER,
+            entity_id=req.member_id,
+            payload={},
+        )
+    except Exception as e:
+        logger.error("Failed to publish profile deleted event: %s", e)
+
     return {"message": "Member deleted successfully", "member_id": req.member_id}
 
 
