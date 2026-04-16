@@ -314,7 +314,10 @@ def top_jobs(
     elif req.metric == "saves":
         return db.get_top_jobs_by_saves(req.limit, req.window_days)
     else:
-        raise HTTPException(status_code=422, detail="metric must be applications, views, or saves")
+        raise HTTPException(
+            status_code=422, detail="metric must be applications, views, or saves"
+        )
+
 
 @router.post("/analytics/geo", response_model=List[dict])
 def geo_analytics_alias(
@@ -323,6 +326,7 @@ def geo_analytics_alias(
 ):
     """Alias for /analytics/jobs/geo — matches the project API spec path."""
     return db.get_city_distribution(req.job_id, req.window_days)
+
 
 @router.post("/analytics/jobs/geo", response_model=List[dict])
 def job_geo_analytics(
@@ -351,6 +355,7 @@ def saves_analytics(
         )
     return db.get_saves_per_day(recruiter_id, req.window_days)
 
+
 @router.post("/analytics/funnel", response_model=FunnelResponse)
 def application_funnel(
     req: FunnelRequest,
@@ -358,4 +363,3 @@ def application_funnel(
 ):
     data = db.get_funnel(req.job_id, req.window_days)
     return FunnelResponse(**data)
-

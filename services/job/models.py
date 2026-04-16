@@ -7,9 +7,11 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field, EmailStr
 
+
 class FunnelRequest(BaseModel):
     job_id: str = Field(..., min_length=1)
     window_days: int = Field(30, ge=1, le=365)
+
 
 class FunnelResponse(BaseModel):
     job_id: str
@@ -20,6 +22,7 @@ class FunnelResponse(BaseModel):
     view_to_save_pct: Optional[float] = None
     save_to_apply_pct: Optional[float] = None
     view_to_apply_pct: Optional[float] = None
+
 
 # ---------------------------------------------------------------------------
 # Recruiter auth models
@@ -177,7 +180,7 @@ class TopJobEntry(BaseModel):
 
 class CityEntry(BaseModel):
     city: str
-    state: str = "" 
+    state: str = ""
     applications: int
 
 

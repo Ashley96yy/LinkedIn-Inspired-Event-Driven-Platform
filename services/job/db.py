@@ -347,17 +347,21 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
     Returns True if newly saved, False if already saved.
     """
     mongo_db = _get_mongo_db()
-    try:
-        mongo_db.saved_jobs.insert_one(
-            {
-                "member_id": member_id,
-                "job_id": job_id,
-                "saved_at": datetime.now(timezone.utc),
-            }
-        )
-        return True
-    except DuplicateKeyError:
+
+    # Check if already saved before inserting
+    existing = mongo_db.saved_jobs.find_one(
+        {"member_id": member_id, "job_id": job_id}
+    )
+    if existing:
         return False
+
+    mongo_db.saved_jobs.insert_one(
+        {
+            "member_id": member_id,
+            "job_id": job_id,
+            "saved_at": datetime.now(timezone.utc),
+        }
+    )
     return True
 
 
@@ -460,18 +464,19 @@ def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, 
     finally:
         conn.close()
 
+
 def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
     """
     Conversion funnel for a single job:
       views (job.viewed events in MongoDB)
         → saves (job.saved events in MongoDB)
           → applications (MySQL applications table)
- 
+
     Returns raw counts + conversion percentages (None when denominator = 0).
     """
     mongo_db = _get_mongo_db()
     since = _since(window_days)
- 
+
     views = mongo_db.events.count_documents(
         {
             "event_type": "job.viewed",
@@ -479,7 +484,7 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
             "timestamp": {"$gte": since},
         }
     )
- 
+
     saves = mongo_db.events.count_documents(
         {
             "event_type": "job.saved",
@@ -487,7 +492,7 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
             "timestamp": {"$gte": since},
         }
     )
- 
+
     conn = get_connection()
     try:
         cursor = conn.cursor()
@@ -498,10 +503,10 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
         applications = cursor.fetchone()[0]
     finally:
         conn.close()
- 
+
     def _pct(num, denom):
         return round(num / denom * 100, 1) if denom else None
- 
+
     return {
         "job_id": job_id,
         "window_days": window_days,
@@ -627,7 +632,11 @@ def get_recruiter_dashboard(
         "clicks_per_job": get_clicks_per_job(recruiter_id, window_days),
         "saves_per_day": get_saves_per_day(recruiter_id, window_days),
     }
-def get_top_jobs_by_views(limit: int = 10, window_days: int = 30) -> List[Dict[str, Any]]:
+
+
+def get_top_jobs_by_views(
+    limit: int = 10, window_days: int = 30
+) -> List[Dict[str, Any]]:
     """Top N jobs by view count (job.viewed events in MongoDB)."""
     mongo_db = _get_mongo_db()
     pipeline = [
@@ -659,12 +668,18 @@ def get_top_jobs_by_views(limit: int = 10, window_days: int = 30) -> List[Dict[s
         conn.close()
 
     return [
-        {"job_id": r["_id"], "title": job_map.get(r["_id"], "Unknown"), "count": r["count"]}
+        {
+            "job_id": r["_id"],
+            "title": job_map.get(r["_id"], "Unknown"),
+            "count": r["count"],
+        }
         for r in results
     ]
 
 
-def get_top_jobs_by_saves(limit: int = 10, window_days: int = 30) -> List[Dict[str, Any]]:
+def get_top_jobs_by_saves(
+    limit: int = 10, window_days: int = 30
+) -> List[Dict[str, Any]]:
     """Top N jobs by save count (job.saved events in MongoDB)."""
     mongo_db = _get_mongo_db()
     pipeline = [
@@ -696,6 +711,10 @@ def get_top_jobs_by_saves(limit: int = 10, window_days: int = 30) -> List[Dict[s
         conn.close()
 
     return [
-        {"job_id": r["_id"], "title": job_map.get(r["_id"], "Unknown"), "count": r["count"]}
+        {
+            "job_id": r["_id"],
+            "title": job_map.get(r["_id"], "Unknown"),
+            "count": r["count"],
+        }
         for r in results
     ]
