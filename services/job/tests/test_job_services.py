@@ -799,9 +799,9 @@ class TestFunnel:
 
     def test_funnel_missing_job_id(self, recruiter):
         resp = client.post(
-        "/analytics/funnel",
-        json={"window_days": 30},
-        headers=_auth(recruiter["token"]),
+            "/analytics/funnel",
+            json={"window_days": 30},
+            headers=_auth(recruiter["token"]),
         )
         assert resp.status_code == 422
 
@@ -853,27 +853,27 @@ class TestTopJobsMetric:
 
     def test_top_jobs_views_returns_200(self, recruiter):
         resp = client.post(
-        "/analytics/jobs/top",
-        json={"metric": "views", "window_days": 30, "limit": 5},
-        headers=_auth(recruiter["token"]),
+            "/analytics/jobs/top",
+            json={"metric": "views", "window_days": 30, "limit": 5},
+            headers=_auth(recruiter["token"]),
         )
         assert resp.status_code == 200
         assert isinstance(resp.json(), list)
 
     def test_top_jobs_saves_returns_200(self, recruiter):
         resp = client.post(
-        "/analytics/jobs/top",
-        json={"metric": "saves", "window_days": 30, "limit": 5},
-        headers=_auth(recruiter["token"]),
+            "/analytics/jobs/top",
+            json={"metric": "saves", "window_days": 30, "limit": 5},
+            headers=_auth(recruiter["token"]),
         )
         assert resp.status_code == 200
         assert isinstance(resp.json(), list)
 
     def test_top_jobs_invalid_metric_rejected(self, recruiter):
         resp = client.post(
-        "/analytics/jobs/top",
-        json={"metric": "invalid_metric"},
-        headers=_auth(recruiter["token"]),
+            "/analytics/jobs/top",
+            json={"metric": "invalid_metric"},
+            headers=_auth(recruiter["token"]),
         )
         assert resp.status_code == 422
 

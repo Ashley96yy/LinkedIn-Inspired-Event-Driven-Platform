@@ -348,9 +348,7 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
     mongo_db = _get_mongo_db()
 
     # Check if already saved before inserting
-    existing = mongo_db.saved_jobs.find_one(
-        {"member_id": member_id, "job_id": job_id}
-    )
+    existing = mongo_db.saved_jobs.find_one({"member_id": member_id, "job_id": job_id})
     if existing:
         return False
 
