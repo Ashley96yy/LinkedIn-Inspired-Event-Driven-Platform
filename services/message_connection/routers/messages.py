@@ -12,8 +12,16 @@ from ..db import get_mongo_db
 from ..schemas import MessageCreate, MessageResponse, ThreadResponse
 
 router = APIRouter(prefix="/messages", tags=["Messages"])
-producer = KafkaProducer()
 logger = logging.getLogger(__name__)
+
+_producer = None
+
+
+def _get_producer():
+    global _producer
+    if _producer is None:
+        _producer = KafkaProducer()
+    return _producer
 
 
 def get_current_member(
@@ -61,7 +69,7 @@ def send_message(
     mongo_db["messages"].insert_one(msg_doc)
 
     try:
-        producer.produce_event(
+        _get_producer().produce_event(
             topic="message.sent",
             event_type=EventType.MESSAGE_SENT,
             actor_id=sender_id,
