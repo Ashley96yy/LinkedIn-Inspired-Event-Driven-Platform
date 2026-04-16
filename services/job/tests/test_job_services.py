@@ -20,7 +20,7 @@ from services.job.main import app
 
 client = TestClient(app)
 
-DEFAULT_PASSWORD = "securepassword123"
+DEFAULT_PASSWORD = "Password123"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -44,7 +44,6 @@ def _login_recruiter(email: str, password: str = DEFAULT_PASSWORD) -> str:
 
 def _login_member(email: str, password: str = DEFAULT_PASSWORD) -> str:
     """Log in a member via Profile Service and return token."""
-    # Members authenticate through the Profile Service.
     from fastapi.testclient import TestClient as _TC
     from services.profile.main import app as _profile_app
 
@@ -77,14 +76,10 @@ def _get_or_create_recruiter() -> tuple[str, str, str]:
 
     if row:
         recruiter_id, email = row
-        # Seeded password is a static bcrypt hash of "password123"
-        # Use the service's auth endpoint — but seeded hash may not match
-        # DEFAULT_PASSWORD. Overwrite for test isolation.
         _set_recruiter_password(recruiter_id, DEFAULT_PASSWORD)
         token = _login_recruiter(email)
         return recruiter_id, email, token
 
-    # No recruiter seeded — create one synthetic recruiter directly in DB
     return _create_synthetic_recruiter()
 
 
@@ -262,7 +257,6 @@ class TestCreateJob:
         assert "password" not in data
 
     def test_create_requires_recruiter_auth(self):
-        # No token
         resp = client.post(
             "/jobs/create",
             json={
@@ -329,11 +323,9 @@ class TestGetJob:
             headers=_auth(recruiter["token"]),
         )
         assert resp.status_code == 200
-        # Views should be incremented
         assert resp.json()["views_count"] >= initial_views
 
     def test_get_no_auth_still_works(self, seeded_job):
-        # Public read — no authentication required
         resp = client.post("/jobs/get", json={"job_id": seeded_job["job_id"]})
         assert resp.status_code == 200
 
@@ -365,7 +357,6 @@ class TestUpdateJob:
         assert resp.json()["skills_required"] == new_skills
 
     def test_update_other_recruiters_job_returns_404(self, seeded_job):
-        """A second recruiter cannot update the first recruiter's job."""
         _, _, other_token = _create_synthetic_recruiter()
         resp = client.post(
             "/jobs/update",
@@ -464,7 +455,6 @@ class TestSearchJobs:
 
 class TestCloseJob:
     def test_close_own_job(self, recruiter):
-        # Create a fresh job to close
         create_resp = _create_job(recruiter["token"])
         assert create_resp.status_code == 201
         job_id = create_resp.json()["job_id"]
@@ -484,7 +474,6 @@ class TestCloseJob:
         client.post(
             "/jobs/close", json={"job_id": job_id}, headers=_auth(recruiter["token"])
         )
-        # Second close attempt
         resp = client.post(
             "/jobs/close", json={"job_id": job_id}, headers=_auth(recruiter["token"])
         )
@@ -556,7 +545,6 @@ class TestJobsByRecruiter:
 
 class TestSaveJob:
     def test_save_job_member(self, recruiter):
-        # Create an open job to save
         job_resp = _create_job(recruiter["token"])
         job_id = job_resp.json()["job_id"]
         _, member_token = _create_member_and_login()
@@ -703,7 +691,6 @@ class TestFailureModes:
         job_resp = _create_job(recruiter["token"])
         job_id = job_resp.json()["job_id"]
 
-        # Close the job
         client.post(
             "/jobs/close", json={"job_id": job_id}, headers=_auth(recruiter["token"])
         )
@@ -728,8 +715,10 @@ class TestFailureModes:
     def test_expired_token_rejected(self, seeded_job):
         """Craft a token that is already expired."""
         from datetime import datetime, timedelta, timezone
+
         from jose import jwt
-        from services.job.auth import JWT_SECRET_KEY, ALGORITHM
+
+        from services.job.auth import ALGORITHM, JWT_SECRET_KEY
 
         expired_payload = {
             "sub": str(uuid.uuid4()),
@@ -744,3 +733,248 @@ class TestFailureModes:
             headers=_auth(expired_token),
         )
         assert resp.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Funnel analytics — POST /analytics/funnel
+# ---------------------------------------------------------------------------
+
+
+class TestFunnel:
+    def test_funnel_returns_200(self, seeded_job, recruiter):
+        resp = client.post(
+            "/analytics/funnel",
+            json={"job_id": seeded_job["job_id"], "window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+
+    def test_funnel_response_shape(self, seeded_job, recruiter):
+        resp = client.post(
+            "/analytics/funnel",
+            json={"job_id": seeded_job["job_id"], "window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        data = resp.json()
+        assert data["job_id"] == seeded_job["job_id"]
+        assert data["window_days"] == 30
+        assert "views" in data
+        assert "saves" in data
+        assert "applications" in data
+        assert "view_to_save_pct" in data
+        assert "save_to_apply_pct" in data
+        assert "view_to_apply_pct" in data
+        assert isinstance(data["views"], int)
+        assert isinstance(data["saves"], int)
+        assert isinstance(data["applications"], int)
+
+    def test_funnel_new_job_has_zero_counts(self, recruiter):
+        """A brand-new job with no activity should return all zeros."""
+        job_resp = _create_job(recruiter["token"])
+        job_id = job_resp.json()["job_id"]
+
+        resp = client.post(
+            "/analytics/funnel",
+            json={"job_id": job_id, "window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        data = resp.json()
+        assert data["views"] == 0
+        assert data["saves"] == 0
+        assert data["applications"] == 0
+
+    def test_funnel_pct_none_when_zero_views(self, recruiter):
+        """No views means percentage fields must be None, not a division error."""
+        job_resp = _create_job(recruiter["token"])
+        job_id = job_resp.json()["job_id"]
+
+        resp = client.post(
+            "/analytics/funnel",
+            json={"job_id": job_id, "window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        data = resp.json()
+        assert data["view_to_save_pct"] is None
+        assert data["view_to_apply_pct"] is None
+
+    def test_funnel_missing_job_id(self, recruiter):
+        resp = client.post(
+            "/analytics/funnel",
+            json={"window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 422
+
+    def test_funnel_requires_auth(self, seeded_job):
+        resp = client.post(
+            "/analytics/funnel",
+            json={"job_id": seeded_job["job_id"], "window_days": 30},
+        )
+        assert resp.status_code in (401, 403)
+
+    def test_funnel_nonexistent_job_returns_zeros(self, recruiter):
+        """A job_id that doesn't exist should return 0s, not 500."""
+        resp = client.post(
+            "/analytics/funnel",
+            json={"job_id": "nonexistent-job-id", "window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["views"] == 0
+        assert data["saves"] == 0
+        assert data["applications"] == 0
+
+    def test_funnel_different_windows(self, seeded_job, recruiter):
+        for window in [1, 7, 30, 90]:
+            resp = client.post(
+                "/analytics/funnel",
+                json={"job_id": seeded_job["job_id"], "window_days": window},
+                headers=_auth(recruiter["token"]),
+            )
+            assert resp.status_code == 200
+            assert resp.json()["window_days"] == window
+
+
+# ---------------------------------------------------------------------------
+# Top jobs by metric — POST /analytics/jobs/top
+# ---------------------------------------------------------------------------
+
+
+class TestTopJobsMetric:
+    def test_top_jobs_applications_returns_200(self, recruiter):
+        resp = client.post(
+            "/analytics/jobs/top",
+            json={"metric": "applications", "window_days": 30, "limit": 10},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+        assert isinstance(resp.json(), list)
+
+    def test_top_jobs_views_returns_200(self, recruiter):
+        resp = client.post(
+            "/analytics/jobs/top",
+            json={"metric": "views", "window_days": 30, "limit": 5},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+        assert isinstance(resp.json(), list)
+
+    def test_top_jobs_saves_returns_200(self, recruiter):
+        resp = client.post(
+            "/analytics/jobs/top",
+            json={"metric": "saves", "window_days": 30, "limit": 5},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+        assert isinstance(resp.json(), list)
+
+    def test_top_jobs_invalid_metric_rejected(self, recruiter):
+        resp = client.post(
+            "/analytics/jobs/top",
+            json={"metric": "invalid_metric"},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 422
+
+    def test_top_jobs_requires_auth(self):
+        resp = client.post(
+            "/analytics/jobs/top",
+            json={"metric": "applications"},
+        )
+        assert resp.status_code in (401, 403)
+
+    def test_top_jobs_limit_respected(self, recruiter):
+        resp = client.post(
+            "/analytics/jobs/top",
+            json={"metric": "applications", "window_days": 365, "limit": 3},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+        assert len(resp.json()) <= 3
+
+    def test_top_jobs_views_result_shape(self, recruiter):
+        resp = client.post(
+            "/analytics/jobs/top",
+            json={"metric": "views", "window_days": 365, "limit": 5},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+        for entry in resp.json():
+            assert "job_id" in entry
+            assert "title" in entry
+            assert "count" in entry
+
+    def test_top_jobs_saves_result_shape(self, recruiter):
+        resp = client.post(
+            "/analytics/jobs/top",
+            json={"metric": "saves", "window_days": 365, "limit": 5},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+        for entry in resp.json():
+            assert "job_id" in entry
+            assert "title" in entry
+            assert "count" in entry
+
+
+# ---------------------------------------------------------------------------
+# Geo alias — POST /analytics/geo
+# ---------------------------------------------------------------------------
+
+
+class TestGeoAlias:
+    def test_geo_alias_returns_200(self, seeded_job, recruiter):
+        resp = client.post(
+            "/analytics/geo",
+            json={"job_id": seeded_job["job_id"], "window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 200
+
+    def test_geo_alias_returns_list(self, seeded_job, recruiter):
+        resp = client.post(
+            "/analytics/geo",
+            json={"job_id": seeded_job["job_id"], "window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        assert isinstance(resp.json(), list)
+
+    def test_geo_alias_empty_for_new_job(self, recruiter):
+        """A brand-new job with no applicants should return an empty list."""
+        job_resp = _create_job(recruiter["token"])
+        job_id = job_resp.json()["job_id"]
+
+        resp = client.post(
+            "/analytics/geo",
+            json={"job_id": job_id, "window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.json() == []
+
+    def test_geo_alias_requires_auth(self, seeded_job):
+        resp = client.post(
+            "/analytics/geo",
+            json={"job_id": seeded_job["job_id"], "window_days": 30},
+        )
+        assert resp.status_code in (401, 403)
+
+    def test_geo_alias_missing_job_id(self, recruiter):
+        resp = client.post(
+            "/analytics/geo",
+            json={"window_days": 30},
+            headers=_auth(recruiter["token"]),
+        )
+        assert resp.status_code == 422
+
+    def test_geo_alias_matches_jobs_geo_endpoint(self, seeded_job, recruiter):
+        """Both /analytics/geo and /analytics/jobs/geo should return same data."""
+        payload = {"job_id": seeded_job["job_id"], "window_days": 30}
+        headers = _auth(recruiter["token"])
+
+        resp1 = client.post("/analytics/geo", json=payload, headers=headers)
+        resp2 = client.post("/analytics/jobs/geo", json=payload, headers=headers)
+
+        assert resp1.status_code == 200
+        assert resp2.status_code == 200
+        assert resp1.json() == resp2.json()

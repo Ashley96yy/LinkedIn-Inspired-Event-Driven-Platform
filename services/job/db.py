@@ -12,7 +12,6 @@ import mysql.connector
 from mysql.connector import IntegrityError
 from passlib.context import CryptContext
 from pymongo import MongoClient
-from pymongo.errors import DuplicateKeyError
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
 
@@ -347,18 +346,19 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
     Returns True if newly saved, False if already saved.
     """
     mongo_db = _get_mongo_db()
-    mongo_db = _get_mongo_db()
-    try:
-        mongo_db.saved_jobs.insert_one(
-            {
-                "member_id": member_id,
-                "job_id": job_id,
-                "saved_at": datetime.now(timezone.utc),
-            }
-        )
-        return True
-    except DuplicateKeyError:
+
+    # Check if already saved before inserting
+    existing = mongo_db.saved_jobs.find_one({"member_id": member_id, "job_id": job_id})
+    if existing:
         return False
+
+    mongo_db.saved_jobs.insert_one(
+        {
+            "member_id": member_id,
+            "job_id": job_id,
+            "saved_at": datetime.now(timezone.utc),
+        }
+    )
     return True
 
 
@@ -433,7 +433,7 @@ def get_low_traction_jobs(
 def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, Any]]:
     """
     City breakdown of applicants for a given job.
-    Extracts city from members.location JSON column.
+    members.location is stored as JSON: {"city": "...", "state": "...", "country": "..."}
     """
     conn = get_connection()
     try:
@@ -441,24 +441,79 @@ def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, 
         cursor.execute(
             """
             SELECT
-                COALESCE(
-                    COALESCE(TRIM(SUBSTRING_INDEX(m.location, ',', 1)),
-                    'Unknown'
-                ) AS city,
+                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.city')), 'Unknown') AS city,
+                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.state')), '')        AS state,
                 COUNT(*) AS applications
             FROM applications a
             JOIN members m ON a.member_id = m.member_id
             WHERE a.job_id = %s
               AND a.created_at >= %s
-            GROUP BY city
+            GROUP BY city, state
             ORDER BY applications DESC
             LIMIT 50
             """,
             (job_id, _since(window_days)),
         )
-        return [{"city": r[0], "applications": r[1]} for r in cursor.fetchall()]
+        return [
+            {"city": r[0], "state": r[1], "applications": r[2]}
+            for r in cursor.fetchall()
+        ]
     finally:
         conn.close()
+
+
+def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
+    """
+    Conversion funnel for a single job:
+      views (job.viewed events in MongoDB)
+        → saves (job.saved events in MongoDB)
+          → applications (MySQL applications table)
+
+    Returns raw counts + conversion percentages (None when denominator = 0).
+    """
+    mongo_db = _get_mongo_db()
+    since = _since(window_days)
+
+    views = mongo_db.events.count_documents(
+        {
+            "event_type": "job.viewed",
+            "entity.entity_id": job_id,
+            "timestamp": {"$gte": since},
+        }
+    )
+
+    saves = mongo_db.events.count_documents(
+        {
+            "event_type": "job.saved",
+            "entity.entity_id": job_id,
+            "timestamp": {"$gte": since},
+        }
+    )
+
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT COUNT(*) FROM applications WHERE job_id = %s AND created_at >= %s",
+            (job_id, since),
+        )
+        applications = cursor.fetchone()[0]
+    finally:
+        conn.close()
+
+    def _pct(num, denom):
+        return round(num / denom * 100, 1) if denom else None
+
+    return {
+        "job_id": job_id,
+        "window_days": window_days,
+        "views": views,
+        "saves": saves,
+        "applications": applications,
+        "view_to_save_pct": _pct(saves, views),
+        "save_to_apply_pct": _pct(applications, saves),
+        "view_to_apply_pct": _pct(applications, views),
+    }
 
 
 def get_clicks_per_job(
@@ -574,3 +629,89 @@ def get_recruiter_dashboard(
         "clicks_per_job": get_clicks_per_job(recruiter_id, window_days),
         "saves_per_day": get_saves_per_day(recruiter_id, window_days),
     }
+
+
+def get_top_jobs_by_views(
+    limit: int = 10, window_days: int = 30
+) -> List[Dict[str, Any]]:
+    """Top N jobs by view count (job.viewed events in MongoDB)."""
+    mongo_db = _get_mongo_db()
+    pipeline = [
+        {
+            "$match": {
+                "event_type": "job.viewed",
+                "timestamp": {"$gte": _since(window_days)},
+            }
+        },
+        {"$group": {"_id": "$entity.entity_id", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": limit},
+    ]
+    results = list(mongo_db.events.aggregate(pipeline))
+    if not results:
+        return []
+
+    job_ids = [r["_id"] for r in results]
+    placeholders = ", ".join(["%s"] * len(job_ids))
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"SELECT job_id, title FROM jobs WHERE job_id IN ({placeholders})",
+            job_ids,
+        )
+        job_map = {r[0]: r[1] for r in cursor.fetchall()}
+    finally:
+        conn.close()
+
+    return [
+        {
+            "job_id": r["_id"],
+            "title": job_map.get(r["_id"], "Unknown"),
+            "count": r["count"],
+        }
+        for r in results
+    ]
+
+
+def get_top_jobs_by_saves(
+    limit: int = 10, window_days: int = 30
+) -> List[Dict[str, Any]]:
+    """Top N jobs by save count (job.saved events in MongoDB)."""
+    mongo_db = _get_mongo_db()
+    pipeline = [
+        {
+            "$match": {
+                "event_type": "job.saved",
+                "timestamp": {"$gte": _since(window_days)},
+            }
+        },
+        {"$group": {"_id": "$entity.entity_id", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": limit},
+    ]
+    results = list(mongo_db.events.aggregate(pipeline))
+    if not results:
+        return []
+
+    job_ids = [r["_id"] for r in results]
+    placeholders = ", ".join(["%s"] * len(job_ids))
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"SELECT job_id, title FROM jobs WHERE job_id IN ({placeholders})",
+            job_ids,
+        )
+        job_map = {r[0]: r[1] for r in cursor.fetchall()}
+    finally:
+        conn.close()
+
+    return [
+        {
+            "job_id": r["_id"],
+            "title": job_map.get(r["_id"], "Unknown"),
+            "count": r["count"],
+        }
+        for r in results
+    ]
