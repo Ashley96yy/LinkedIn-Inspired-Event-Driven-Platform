@@ -69,6 +69,7 @@ class KafkaConsumer:
         self._consumer = ConfluentConsumer(kafka_conf)
         self._dlq_producer = KafkaProducer()
         self._mysql_conn = mysql.connector.connect(**MYSQL_CONFIG)
+        self._mysql_conn.autocommit = False
 
         # Graceful shutdown on SIGINT / SIGTERM
         signal.signal(signal.SIGINT, lambda s, f: self.shutdown())
@@ -98,6 +99,7 @@ class KafkaConsumer:
         logger.info("Consumer shut down cleanly.")
 
     def _handle_message(self, msg) -> None:
+        print(f">>> MESSAGE RECEIVED: topic={msg.topic()} partition={msg.partition()} offset={msg.offset()}", flush=True)
         """Deserialize, validate, idempotency-check, call handler, commit."""
         msg_key = f"{msg.topic()}-{msg.partition()}-{msg.offset()}"
 
@@ -126,7 +128,6 @@ class KafkaConsumer:
         retries = self._retry_counts.get(msg_key, 0)
 
         try:
-            self._mysql_conn.start_transaction()
             self.handler(event, self._mysql_conn)
             mark_processed(idempotency_key, self._mysql_conn)
             self._mysql_conn.commit()

@@ -37,6 +37,8 @@ from services.job.models import (
     TokenResponse,
     TopJobsRequest,
     UpdateJobRequest,
+    FunnelRequest,
+    FunnelResponse,
 )
 from shared.kafka.producer import KafkaProducer
 
@@ -304,16 +306,26 @@ def top_jobs(
     req: TopJobsRequest,
     current_user: Tuple[str, str] = Depends(get_current_user),
 ):
-    """
-    Top jobs by applications system-wide (admin / analytics use).
-    Any authenticated user may call this.
-    """
-    recruiter_id, role = current_user
-    if role != "recruiter":
-        raise HTTPException(status_code=403, detail="Recruiter account required")
-    return db.get_top_jobs_by_applications(
-        recruiter_id, limit=req.limit, window_days=req.window_days
-    )
+    if req.metric == "applications":
+        recruiter_id, _ = current_user
+        return db.get_top_jobs_by_applications(recruiter_id, req.limit, req.window_days)
+    elif req.metric == "views":
+        return db.get_top_jobs_by_views(req.limit, req.window_days)
+    elif req.metric == "saves":
+        return db.get_top_jobs_by_saves(req.limit, req.window_days)
+    else:
+        raise HTTPException(
+            status_code=422, detail="metric must be applications, views, or saves"
+        )
+
+
+@router.post("/analytics/geo", response_model=List[dict])
+def geo_analytics_alias(
+    req: GeoAnalyticsRequest,
+    _current_user: Tuple[str, str] = Depends(get_current_user),
+):
+    """Alias for /analytics/jobs/geo — matches the project API spec path."""
+    return db.get_city_distribution(req.job_id, req.window_days)
 
 
 @router.post("/analytics/jobs/geo", response_model=List[dict])
@@ -342,3 +354,12 @@ def saves_analytics(
             status_code=403, detail="Cannot view another recruiter's analytics"
         )
     return db.get_saves_per_day(recruiter_id, req.window_days)
+
+
+@router.post("/analytics/funnel", response_model=FunnelResponse)
+def application_funnel(
+    req: FunnelRequest,
+    current_user: Tuple[str, str] = Depends(get_current_user),
+):
+    data = db.get_funnel(req.job_id, req.window_days)
+    return FunnelResponse(**data)
