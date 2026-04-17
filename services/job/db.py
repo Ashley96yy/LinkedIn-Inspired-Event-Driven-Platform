@@ -368,8 +368,7 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
 
 
 def _since(days: int) -> datetime:
-    return datetime.now(timezone.utc) - timedelta(days=days)
-
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
 
 def get_top_jobs_by_applications(
     recruiter_id: str, limit: int = 10, window_days: int = 30
