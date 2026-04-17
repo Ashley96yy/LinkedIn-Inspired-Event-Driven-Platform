@@ -42,33 +42,43 @@ def handle_application_submitted(event: dict, mysql_conn) -> None:
     )
     if cursor.rowcount == 0:
         raise ValueError(f"Application not found for workflow: {application_id}")
+        
+    cursor.execute(
+        "UPDATE jobs SET applicants_count = applicants_count + 1 WHERE job_id = %s",
+        (job_id,),
+    )
     cursor.close()
 
-    mongo_db = _get_mongo_db()
-    mongo_db.application_workflows.update_one(
-        {"application_id": application_id},
-        {
-            "$set": {
-                "trace_id": event["trace_id"],
-                "job_id": job_id,
-                "member_id": member_id,
-                "last_event_type": event["event_type"],
-                "last_status": payload.get("status", "submitted"),
-                "updated_at": datetime.now(timezone.utc),
-            },
-            "$setOnInsert": {
-                "application_id": application_id,
-                "created_at": datetime.now(timezone.utc),
-            },
-        },
-        upsert=True,
-    )
-    mongo_db.events.update_one(
-        {"idempotency_key": event["idempotency_key"]},
-        {"$set": event},
-        upsert=True,
-    )
+    try:
+            mongo_db = _get_mongo_db()
+            result = mongo_db.application_workflows.update_one(
+                {"application_id": application_id},
+                {
+                    "$set": {
+                        "trace_id": event["trace_id"],
+                        "job_id": job_id,
+                        "member_id": member_id,
+                        "last_event_type": event["event_type"],
+                        "last_status": payload.get("status", "submitted"),
+                        "updated_at": datetime.now(timezone.utc),
+                    },
+                    "$setOnInsert": {
+                        "application_id": application_id,
+                        "created_at": datetime.now(timezone.utc),
+                    },
+                },
+                upsert=True,
+            )
 
+            result = mongo_db.events.update_one(
+                {"idempotency_key": event["idempotency_key"]},
+                {"$set": event},
+                upsert=True,
+            )
+
+    except Exception as e:
+        print(f">>> MONGO WRITE FAILED: {e}", flush=True)
+        raise
 
 def handle_application_status_updated(event: dict, mysql_conn) -> None:
     payload = event.get("payload", {})
