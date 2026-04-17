@@ -58,8 +58,9 @@ def test_health_check():
     assert response.json() == {"status": "ok", "service": "message_connection"}
 
 
-@patch("services.message_connection.routers.connections.producer.produce_event")
-def test_create_connection_request(mock_produce):
+@patch("services.message_connection.routers.connections._get_producer")
+def test_create_connection_request(mock_get_producer):
+    mock_produce = mock_get_producer.return_value.produce_event
     mock_cursor = MockCursor(fetchone_result=None)  # No existing connection or request
     mock_conn = MockMySQLConnection(mock_cursor)
 
@@ -82,8 +83,9 @@ def test_create_connection_request(mock_produce):
     app.dependency_overrides.clear()
 
 
-@patch("services.message_connection.routers.messages.producer.produce_event")
-def test_send_message(mock_produce):
+@patch("services.message_connection.routers.messages._get_producer")
+def test_send_message(mock_get_producer):
+    mock_produce = mock_get_producer.return_value.produce_event
     # Mocking Mongo DB collection
     mock_db = MagicMock()
     mock_threads = MagicMock()

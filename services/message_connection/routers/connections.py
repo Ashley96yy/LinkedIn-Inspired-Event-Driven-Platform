@@ -17,8 +17,16 @@ from ..schemas import (
 )
 
 router = APIRouter(prefix="/connections", tags=["Connections"])
-producer = KafkaProducer()
 logger = logging.getLogger(__name__)
+
+_producer = None
+
+
+def _get_producer():
+    global _producer
+    if _producer is None:
+        _producer = KafkaProducer()
+    return _producer
 
 
 def get_current_member(
@@ -99,7 +107,7 @@ def create_connection_request(
         cursor.close()
 
     try:
-        producer.produce_event(
+        _get_producer().produce_event(
             topic="connection.requested",
             event_type=EventType.CONNECTION_REQUESTED,
             actor_id=requester_id,
@@ -204,7 +212,7 @@ def update_connection_request(
 
     if update_data.status == "accepted":
         try:
-            producer.produce_event(
+            _get_producer().produce_event(
                 topic="connection.accepted",
                 event_type=EventType.CONNECTION_ACCEPTED,
                 actor_id=member_id,
