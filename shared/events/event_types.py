@@ -20,6 +20,9 @@ class EventType:
     MESSAGE_SENT = "message.sent"
 
     # Profile events
+    PROFILE_CREATED = "profile.created"
+    PROFILE_UPDATED = "profile.updated"
+    PROFILE_DELETED = "profile.deleted"
     PROFILE_VIEWED = "profile.viewed"
 
     # Connection events
@@ -34,6 +37,9 @@ class EventType:
     ALL = {
         JOB_VIEWED,
         JOB_SAVED,
+        PROFILE_CREATED,
+        PROFILE_UPDATED,
+        PROFILE_DELETED,
         PROFILE_VIEWED,
         APPLICATION_SUBMITTED,
         APPLICATION_STATUS_UPDATED,
@@ -61,6 +67,9 @@ class EntityType:
 TOPIC_FOR_EVENT = {
     EventType.JOB_VIEWED: "job.viewed",
     EventType.JOB_SAVED: "job.saved",
+    EventType.PROFILE_CREATED: "profile.created",
+    EventType.PROFILE_UPDATED: "profile.updated",
+    EventType.PROFILE_DELETED: "profile.deleted",
     EventType.PROFILE_VIEWED: "profile.viewed",
     EventType.APPLICATION_SUBMITTED: "application.submitted",
     EventType.APPLICATION_STATUS_UPDATED: "application.status.updated",
