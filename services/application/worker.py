@@ -3,9 +3,12 @@ import sys
 
 from services.application.consumers import (
     handle_application_status_updated,
-    handle_application_submitted)
+    handle_application_submitted,
+)
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s %(message)s"
+)
 
 """
 Standalone Kafka workers for the Application Service async flows.
@@ -14,6 +17,7 @@ Examples:
     python -m services.application.worker submitted
     python -m services.application.worker status
 """
+
 
 def run_submitted_worker() -> None:
     from shared.kafka.consumer import KafkaConsumer
