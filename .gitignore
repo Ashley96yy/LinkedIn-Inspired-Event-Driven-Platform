@@ -32,6 +32,4 @@ Thumbs.db
 # Local env overrides
 .env
 .env.local
-.DS_Store
-__pycache__/
-*.pyc
+db/seed/data/
