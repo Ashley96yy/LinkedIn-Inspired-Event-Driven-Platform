@@ -41,6 +41,9 @@ from services.job.models import (
     FunnelResponse,
 )
 from shared.kafka.producer import KafkaProducer
+from shared.redis.cache import cache_aside, cache_delete
+from shared.redis.keys import CacheKey
+from shared.redis.config import TTL
 
 logger = logging.getLogger(__name__)
 _kafka_producer = KafkaProducer()
@@ -131,12 +134,11 @@ def get_job(
     req: GetJobRequest,
     current_user: Optional[Tuple[str, str]] = Depends(get_optional_user),
 ):
-    """
-    Get job details by job_id.
-    Increments views_count and emits a job.viewed Kafka event when
-    an authenticated user views the job.
-    """
-    job = db.get_job(req.job_id)
+    job = cache_aside(
+        key=CacheKey.job(req.job_id),
+        loader=lambda: db.get_job(req.job_id),
+        ttl=TTL["job"],
+    )
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
 
@@ -164,7 +166,6 @@ def update_job(
     req: UpdateJobRequest,
     recruiter_id: str = Depends(get_current_recruiter),
 ):
-    """Update job fields. Only the owning recruiter may update."""
     updates = req.model_dump(exclude_unset=True)
     try:
         job = db.update_job(req.job_id, recruiter_id, updates)
@@ -175,6 +176,7 @@ def update_job(
             status_code=404,
             detail="Job not found or you do not own this job",
         )
+    cache_delete(CacheKey.job(req.job_id))  # invalidate stale cache
     return job
 
 
@@ -183,17 +185,13 @@ def close_job(
     req: CloseJobRequest,
     recruiter_id: str = Depends(get_current_recruiter),
 ):
-    """
-    Transition job status open → closed.
-    Only the owning recruiter may close the job.
-    Returns 404 if the job does not exist, is already closed, or is not owned.
-    """
     job = db.close_job(req.job_id, recruiter_id)
     if job is None:
         raise HTTPException(
             status_code=404,
             detail="Job not found, already closed, or you do not own this job",
         )
+    cache_delete(CacheKey.job(req.job_id))  # invalidate stale cache
     return job
 
 
