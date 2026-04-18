@@ -51,7 +51,7 @@ def handle_application_submitted(event: dict, mysql_conn) -> None:
 
     try:
             mongo_db = _get_mongo_db()
-            result = mongo_db.application_workflows.update_one(
+            mongo_db.application_workflows.update_one(
                 {"application_id": application_id},
                 {
                     "$set": {
@@ -70,7 +70,7 @@ def handle_application_submitted(event: dict, mysql_conn) -> None:
                 upsert=True,
             )
 
-            result = mongo_db.events.update_one(
+            mongo_db.events.update_one(
                 {"idempotency_key": event["idempotency_key"]},
                 {"$set": event},
                 upsert=True,
