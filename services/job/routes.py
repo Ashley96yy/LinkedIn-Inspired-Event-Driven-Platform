@@ -361,4 +361,3 @@ def application_funnel(
 ):
     data = db.get_funnel(req.job_id, req.window_days)
     return FunnelResponse(**data)
-

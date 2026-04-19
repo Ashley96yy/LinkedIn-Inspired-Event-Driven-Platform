@@ -24,7 +24,6 @@ from services.profile.models import (
     UpdateMemberRequest,
 )
 
-
 logger = logging.getLogger(__name__)
 
 producer = KafkaProducer()
