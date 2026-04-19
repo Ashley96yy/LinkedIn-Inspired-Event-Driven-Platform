@@ -11,6 +11,8 @@ from services.profile import db
 from services.profile.auth import create_access_token, get_current_member
 from shared.events.event_types import EntityType, EventType, TOPIC_FOR_EVENT
 from shared.kafka.producer import KafkaProducer
+from shared.redis.cache import cache_aside, cache_delete
+from shared.redis.keys import CacheKey
 from services.profile.models import (
     CreateMemberRequest,
     DeleteMemberRequest,
@@ -81,7 +83,12 @@ def get_member(
     req: GetMemberRequest,
     current_member: str = Depends(get_current_member),
 ):
-    member = db.get_member(req.member_id)
+    # Read-through cache: hit Redis first, fall back to MySQL on miss
+    member = cache_aside(
+        key=CacheKey.profile(req.member_id),
+        loader=lambda: db.get_member(req.member_id),
+        ttl=3600,
+    )
     if member is None:
         raise HTTPException(status_code=404, detail="Member not found")
 
@@ -118,6 +125,9 @@ def update_member(
     if member is None:
         raise HTTPException(status_code=404, detail="Member not found")
 
+    # Invalidate cached profile so next read fetches fresh data
+    cache_delete(CacheKey.profile(req.member_id))
+
     try:
         updated_fields = list(req.model_dump(exclude_unset=True).keys())
         updated_fields = [f for f in updated_fields if f != "member_id"]
@@ -147,6 +157,9 @@ def delete_member(
     deleted = db.delete_member(req.member_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Member not found")
+
+    # Invalidate cached profile — member no longer exists
+    cache_delete(CacheKey.profile(req.member_id))
 
     try:
         producer.produce_event(
