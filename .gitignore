@@ -33,3 +33,8 @@ Thumbs.db
 .env
 .env.local
 db/seed/data/
+
+# JMeter run artifacts — heavy and regeneratable; the .jmx + CSV + docs are committed
+benchmarks/*.jtl
+benchmarks/report-*/
+jmeter.log
