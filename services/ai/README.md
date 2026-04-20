@@ -120,3 +120,52 @@ pytest services/ai/tests/ -v
 
 - Resume parsing: < 2 seconds per resume (achieved: ~300ms average)
 - Matching: < 5 seconds for 100 candidates (achieved: ~800ms for 100)
+
+## Metrics Dashboard (Task 32)
+
+The service exposes aggregated metrics via four POST endpoints. All require
+no authentication for MVP; the body reserves `recruiter_id` for future filtering.
+
+### Endpoints
+
+| Method | Path | Returns |
+|---|---|---|
+| POST | `/ai/metrics/dashboard` | Full dashboard — all four sections bundled |
+| POST | `/ai/metrics/dashboard/approval` | Approval rate + decision breakdown |
+| POST | `/ai/metrics/dashboard/quality` | Match score stats + distribution |
+| POST | `/ai/metrics/dashboard/workflow` | Tasks by status + avg duration |
+
+### Example — full dashboard
+
+```bash
+curl -X POST http://localhost:8005/ai/metrics/dashboard \
+  -H "Content-Type: application/json" \
+  -d '{}' | python -m json.tool
+```
+
+Sample response:
+```json
+{
+  "overview": {
+    "total_tasks": 14,
+    "tasks_last_24h": 5,
+    "approval_rate_percentage": 85.71,
+    "avg_top_match_score": 0.6742
+  },
+  "approval": {
+    "total_approvals": 12,
+    "total_rejections": 2,
+    "total_decisions": 14,
+    "approval_rate_percentage": 85.71,
+    "decisions_by_status": {"approved": 12, "rejected": 2}
+  },
+  "quality": { "...": "..." },
+  "workflow": { "...": "..." }
+}
+```
+
+### Data sources
+
+- `ai_task_traces` (MongoDB): per-task workflow state, status, timestamps
+- `ai_metrics` (MongoDB): per-task match quality + approval events, recorded
+  by the supervisor and the approval endpoint respectively
