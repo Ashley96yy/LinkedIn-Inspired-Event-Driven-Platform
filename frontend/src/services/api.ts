@@ -3,18 +3,23 @@ import type {
   AiTaskStatus,
   AiTaskSummary,
   ApplicationRecord,
+  Connection,
+  ConnectionRequest,
   Funnel,
   Job,
   MemberDashboard,
   MemberProfile,
+  Message,
   PaginatedApplications,
   RecruiterDashboard,
+  Thread,
 } from "../types/platform";
 
-type ServiceName = "profile" | "job" | "application" | "ai";
+type ServiceName = "profile" | "job" | "application" | "message" | "ai";
 
 interface RequestOptions {
   token?: string;
+  memberId?: string;
   signal?: AbortSignal;
 }
 
@@ -34,40 +39,100 @@ const bases: Record<ServiceName, string> = {
   profile: import.meta.env.VITE_PROFILE_API_BASE ?? "/api/profile",
   job: import.meta.env.VITE_JOB_API_BASE ?? "/api/job",
   application: import.meta.env.VITE_APPLICATION_API_BASE ?? "/api/application",
+  message: import.meta.env.VITE_MESSAGE_API_BASE ?? "/api/message",
   ai: import.meta.env.VITE_AI_API_BASE ?? "/api/ai",
 };
+
+let currentSessionMemberId: string | null = null;
+
+export function setApiSessionMemberId(memberId: string | null) {
+  currentSessionMemberId = memberId;
+}
 
 function serviceUrl(service: ServiceName, path: string): string {
   return `${bases[service].replace(/\/$/, "")}${path}`;
 }
 
-function friendlyError(payload: unknown, fallback: string): string {
-  if (payload && typeof payload === "object" && "detail" in payload) {
-    const detail = (payload as { detail: unknown }).detail;
-    if (typeof detail === "string") return detail;
-    if (detail && typeof detail === "object" && "message" in detail) {
-      const message = (detail as { message: unknown }).message;
-      if (typeof message === "string") return message;
-    }
-  }
-  return fallback;
+function headers(
+  service: ServiceName,
+  options: RequestOptions = {},
+  hasBody = true,
+): HeadersInit {
+  const next: HeadersInit = {};
+  const messageMemberId =
+    service === "message" ? options.memberId ?? currentSessionMemberId : undefined;
+
+  if (hasBody) next["Content-Type"] = "application/json";
+  if (options.token) next.Authorization = `Bearer ${options.token}`;
+  if (messageMemberId) next["X-Member-Id"] = messageMemberId;
+  return next;
 }
 
-async function post<T>(
+function detailMessage(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object" || !("detail" in payload)) return null;
+  const detail = (payload as { detail: unknown }).detail;
+  if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object" && "message" in detail) {
+    const message = (detail as { message: unknown }).message;
+    if (typeof message === "string") return message;
+  }
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (item && typeof item === "object" && "msg" in item) {
+          return String((item as { msg: unknown }).msg);
+        }
+        return String(item);
+      })
+      .join(", ");
+  }
+  return null;
+}
+
+function friendlyError(payload: unknown, status: number, fallback: string): string {
+  const raw = detailMessage(payload) ?? fallback;
+  const lower = raw.toLowerCase();
+
+  if ((status === 400 || status === 409) && lower.includes("already exists")) {
+    return "An account with this email already exists.";
+  }
+  if ((status === 400 || status === 409) && lower.includes("duplicate application")) {
+    return "You have already applied to this job.";
+  }
+  if ((status === 400 || status === 409) && lower.includes("closed job")) {
+    return "This job is closed and is no longer accepting applications.";
+  }
+  if (status === 401 || status === 403) {
+    return "Your session is not authorized for that action.";
+  }
+
+  return raw;
+}
+
+async function parsePayload(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+async function request<T>(
   service: ServiceName,
   path: string,
-  body: Record<string, unknown>,
+  init: RequestInit,
   options: RequestOptions = {},
 ): Promise<T> {
-  const headers: HeadersInit = { "Content-Type": "application/json" };
-  if (options.token) headers.Authorization = `Bearer ${options.token}`;
-
   let response: Response;
   try {
     response = await fetch(serviceUrl(service, path), {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
+      ...init,
+      headers: {
+        ...headers(service, options, init.body != null),
+        ...(init.headers ?? {}),
+      },
       signal: options.signal,
     });
   } catch (error) {
@@ -78,18 +143,66 @@ async function post<T>(
     throw new ApiError(message, 0, error);
   }
 
-  const text = await response.text();
-  const payload = text ? JSON.parse(text) : null;
+  const payload = await parsePayload(response);
 
   if (!response.ok) {
     throw new ApiError(
-      friendlyError(payload, `${response.status} ${response.statusText}`),
+      friendlyError(payload, response.status, `${response.status} ${response.statusText}`),
       response.status,
       payload,
     );
   }
 
   return payload as T;
+}
+
+function post<T>(
+  service: ServiceName,
+  path: string,
+  body: Record<string, unknown>,
+  options: RequestOptions = {},
+): Promise<T> {
+  return request<T>(
+    service,
+    path,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+    options,
+  );
+}
+
+function get<T>(
+  service: ServiceName,
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  return request<T>(
+    service,
+    path,
+    {
+      method: "GET",
+    },
+    options,
+  );
+}
+
+function put<T>(
+  service: ServiceName,
+  path: string,
+  body: Record<string, unknown>,
+  options: RequestOptions = {},
+): Promise<T> {
+  return request<T>(
+    service,
+    path,
+    {
+      method: "PUT",
+      body: JSON.stringify(body),
+    },
+    options,
+  );
 }
 
 export const api = {
@@ -122,7 +235,7 @@ export const api = {
     }>("job", "/recruiters/login", { email, password });
   },
 
-  getMember(memberId: string, token: string) {
+  getMember(memberId: string, token?: string) {
     return post<MemberProfile>(
       "profile",
       "/members/get",
@@ -138,6 +251,19 @@ export const api = {
       { member_id: memberId },
       { token },
     );
+  },
+
+  searchMembers(
+    payload: {
+      skill?: string;
+      location?: string;
+      keyword?: string;
+      limit?: number;
+      offset?: number;
+    },
+    token: string,
+  ) {
+    return post<MemberProfile[]>("profile", "/members/search", payload, { token });
   },
 
   searchJobs(payload: {
@@ -244,14 +370,6 @@ export const api = {
     });
   },
 
-  addApplicationNote(applicationId: string, recruiterId: string, note: string) {
-    return post<{ application_id: string; note_added: boolean }>(
-      "application",
-      "/applications/addNote",
-      { application_id: applicationId, recruiter_id: recruiterId, note },
-    );
-  },
-
   submitAiTask(jobId: string, recruiterId: string) {
     return post<AiTaskSummary>("ai", "/ai/tasks/submit", {
       job_id: jobId,
@@ -289,6 +407,144 @@ export const api = {
       },
     );
   },
+
+  sendMessage(memberId: string, receiverId: string, text: string) {
+    return post<Message>(
+      "message",
+      "/messages/",
+      { receiver_id: receiverId, text },
+      { memberId },
+    );
+  },
+
+  messageThreads(memberId: string) {
+    return get<Thread[]>("message", "/messages/threads", { memberId });
+  },
+
+  threadMessages(memberId: string, threadId: string) {
+    return get<Message[]>("message", `/messages/threads/${threadId}`, { memberId });
+  },
+
+  connectionRequests(memberId: string) {
+    return get<ConnectionRequest[]>("message", "/connections/requests", { memberId });
+  },
+
+  listConnections(memberId: string) {
+    return get<Connection[]>("message", "/connections/", { memberId });
+  },
+
+  addApplicationNote(applicationId: string, recruiterId: string, note: string) {
+    return post<{ application_id: string; note_added: boolean }>(
+      "application",
+      "/applications/addNote",
+      { application_id: applicationId, recruiter_id: recruiterId, note },
+    );
+  },
+
+  createConnectionRequest(memberId: string, receiverId: string, message?: string) {
+    return post<ConnectionRequest>(
+      "message",
+      "/connections/requests",
+      { receiver_id: receiverId, message },
+      { memberId },
+    );
+  },
+
+  updateConnectionRequest(memberId: string, requestId: string, status: string) {
+    return put<ConnectionRequest>(
+      "message",
+      `/connections/requests/${requestId}`,
+      { status },
+      { memberId },
+    );
+  },
+
+  updateMember(
+    memberId: string,
+    payload: Partial<{
+      first_name: string;
+      last_name: string;
+      headline: string;
+      about: string;
+      location: string;
+      skills: string[];
+      phone: string;
+    }>,
+    token: string,
+  ) {
+    return post<MemberProfile>(
+      "profile",
+      "/members/update",
+      { member_id: memberId, ...payload },
+      { token },
+    );
+  },
+
+  createJob(
+    payload: {
+      recruiter_id: string;
+      title: string;
+      description: string;
+      location: string;
+      employment_type: string;
+      company_name?: string;
+      work_mode?: string;
+      industry?: string;
+      skills_required?: string[];
+      salary_min?: number;
+      salary_max?: number;
+      salary_currency?: string;
+    },
+    token: string,
+  ) {
+    return post<Job>("job", "/jobs/create", payload, { token });
+  },
+
+  updateJob(
+    payload: {
+      job_id: string;
+      recruiter_id: string;
+      title?: string;
+      description?: string;
+      status?: string;
+    },
+    token: string,
+  ) {
+    return post<Job>("job", "/jobs/update", payload, { token });
+  },
+
+  closeJob(jobId: string, recruiterId: string, token: string) {
+    return post<Job>(
+      "job",
+      "/jobs/close",
+      { job_id: jobId, recruiter_id: recruiterId },
+      { token },
+    );
+  },
+
+  eventsIngest(
+    payload: {
+      event_type: string;
+      actor_id?: string;
+      entity_type?: string;
+      entity_id?: string;
+      topic?: string;
+      payload?: Record<string, unknown>;
+      idempotency_key?: string;
+    },
+    token?: string,
+  ) {
+    const actorId = payload.actor_id ?? currentSessionMemberId;
+    if (!actorId) {
+      throw new ApiError("Cannot ingest an event without the current member actor.", 0, payload);
+    }
+    return post<Record<string, unknown>>(
+      "profile",
+      "/events/ingest",
+      { ...payload, actor_id: actorId },
+      { token },
+    );
+  },
 };
 
 export function createIdempotencyKey(prefix: string): string {
@@ -296,4 +552,13 @@ export function createIdempotencyKey(prefix: string): string {
     return `${prefix}-${window.crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export function aiProgressUrl(taskId: string): string {
+  const configured = import.meta.env.VITE_AI_WS_BASE ?? bases.ai;
+  const base = new URL(configured, window.location.origin);
+  base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
+  base.pathname = `${base.pathname.replace(/\/$/, "")}/ai/ws/${taskId}`;
+  base.search = "";
+  return base.toString();
 }

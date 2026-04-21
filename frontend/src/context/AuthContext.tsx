@@ -1,0 +1,164 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { api, setApiSessionMemberId } from "../services/api";
+import type { MemberProfile, Role, Session } from "../types/platform";
+import { displayNameFromEmail, memberDisplayName } from "../utils/formatting";
+
+const SESSION_KEY = "linkedin-distributed-session";
+
+interface AuthContextValue {
+  session: Session | null;
+  isAuthenticated: boolean;
+  login: (email: string, password: string) => Promise<Session>;
+  signup: (email: string, password: string) => Promise<Session>;
+  recruiterLogin: (email: string, password: string) => Promise<Session>;
+  refreshMemberProfile: () => Promise<MemberProfile | null>;
+  logout: () => void;
+  hasRole: (role: Role) => boolean;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function readStoredSession(): Session | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as Session) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistSession(session: Session | null) {
+  if (session) {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } else {
+    localStorage.removeItem(SESSION_KEY);
+  }
+}
+
+function namePartsFromEmail(email: string): { firstName: string; lastName: string } {
+  const displayName = displayNameFromEmail(email);
+  const [firstName, ...rest] = displayName.split(" ").filter(Boolean);
+  return {
+    firstName: firstName || "LinkedIn",
+    lastName: rest.join(" ") || "Member",
+  };
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(() => {
+    const stored = readStoredSession();
+    setApiSessionMemberId(stored?.role === "member" ? stored.id : null);
+    return stored;
+  });
+
+  const commitSession = useCallback((next: Session | null) => {
+    setApiSessionMemberId(next?.role === "member" ? next.id : null);
+    persistSession(next);
+    setSession(next);
+  }, []);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const trimmedEmail = email.trim();
+      const token = await api.memberLogin(trimmedEmail, password);
+      const profile = await api.getMember(token.member_id, token.access_token);
+      const next: Session = {
+        role: "member",
+        id: token.member_id,
+        token: token.access_token,
+        email: profile.email,
+        displayName: memberDisplayName(profile),
+        profile,
+      };
+      commitSession(next);
+      return next;
+    },
+    [commitSession],
+  );
+
+  const signup = useCallback(
+    async (email: string, password: string) => {
+      const trimmedEmail = email.trim();
+      const { firstName, lastName } = namePartsFromEmail(trimmedEmail);
+      await api.createMember({
+        first_name: firstName,
+        last_name: lastName,
+        email: trimmedEmail,
+        password,
+        headline: "LinkedIn member",
+        skills: [],
+      });
+      return login(trimmedEmail, password);
+    },
+    [login],
+  );
+
+  const recruiterLogin = useCallback(
+    async (email: string, password: string) => {
+      const trimmedEmail = email.trim();
+      const token = await api.recruiterLogin(trimmedEmail, password);
+      const next: Session = {
+        role: "recruiter",
+        id: token.recruiter_id,
+        token: token.access_token,
+        email: trimmedEmail,
+        displayName: displayNameFromEmail(trimmedEmail),
+      };
+      commitSession(next);
+      return next;
+    },
+    [commitSession],
+  );
+
+  const refreshMemberProfile = useCallback(async () => {
+    if (!session || session.role !== "member") return null;
+    const profile = await api.getMember(session.id, session.token);
+    const next: Session = {
+      ...session,
+      email: profile.email,
+      displayName: memberDisplayName(profile),
+      profile,
+    };
+    commitSession(next);
+    return profile;
+  }, [commitSession, session]);
+
+  useEffect(() => {
+    setApiSessionMemberId(session?.role === "member" ? session.id : null);
+    if (session?.role === "member" && !session.profile) {
+      void refreshMemberProfile();
+    }
+  }, [refreshMemberProfile, session]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      session,
+      isAuthenticated: Boolean(session),
+      login,
+      signup,
+      recruiterLogin,
+      refreshMemberProfile,
+      logout: () => commitSession(null),
+      hasRole: (role: Role) => session?.role === role,
+    }),
+    [commitSession, login, recruiterLogin, refreshMemberProfile, session, signup],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used inside AuthProvider");
+  }
+  return context;
+}

@@ -1,0 +1,286 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Search, UserCheck, UserMinus, UserPlus, Users } from "lucide-react";
+import { EmptyState } from "../components/EmptyState";
+import { Feedback } from "../components/Feedback";
+import { MemberAvatar } from "../components/MemberAvatar";
+import { useAuth } from "../context/AuthContext";
+import { ApiError, api } from "../services/api";
+import type { Connection, ConnectionRequest, MemberProfile } from "../types/platform";
+import { formatDate, memberDisplayName } from "../utils/formatting";
+
+function describeError(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error) return error.message;
+  return "Something went wrong.";
+}
+
+export function NetworkPage() {
+  const { session } = useAuth();
+  const [requests, setRequests] = useState<ConnectionRequest[]>([]);
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [searchResults, setSearchResults] = useState<MemberProfile[]>([]);
+  const [keyword, setKeyword] = useState("");
+  const [connecting, setConnecting] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadRequests = useCallback(async () => {
+    if (!session) return;
+    try {
+      const [reqs, conns] = await Promise.all([
+        api.connectionRequests(session.id),
+        api.listConnections(session.id),
+      ]);
+      setRequests(reqs);
+      setConnections(conns);
+    } catch (err) {
+      setError(describeError(err));
+    }
+  }, [session]);
+
+  useEffect(() => {
+    void loadRequests();
+  }, [loadRequests]);
+
+  const respond = async (requestId: string, status: "accepted" | "rejected") => {
+    if (!session) return;
+    setBusy(true);
+    try {
+      await api.updateConnectionRequest(session.id, requestId, status);
+      await loadRequests();
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const search = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!session) return;
+    setSearchBusy(true);
+    setError(null);
+    try {
+      const results = await api.searchMembers(
+        { keyword: keyword.trim(), limit: 10 },
+        session.token,
+      );
+      setSearchResults(results.filter((m) => m.member_id !== session.id));
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setSearchBusy(false);
+    }
+  };
+
+  const connect = async (memberId: string) => {
+    if (!session) return;
+    setConnecting((prev) => ({ ...prev, [memberId]: true }));
+    try {
+      await api.createConnectionRequest(session.id, memberId);
+    } catch (err) {
+      setError(describeError(err));
+      setConnecting((prev) => {
+        const next = { ...prev };
+        delete next[memberId];
+        return next;
+      });
+    }
+  };
+
+  const pendingRequests = requests.filter((r) => r.status === "pending");
+
+  return (
+    <div className="mx-auto grid max-w-3xl gap-5">
+      <section className="linkedin-card p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase text-linkedin-blue">Member</p>
+            <h1 className="text-2xl font-bold text-linkedin-text">My Network</h1>
+          </div>
+          <Users className="h-7 w-7 text-linkedin-blue" />
+        </div>
+      </section>
+
+      <Feedback message={error} tone="error" />
+
+      {/* Pending invitations */}
+      <section className="linkedin-card p-5">
+        <h2 className="mb-4 text-lg font-bold text-linkedin-text">
+          Pending invitations
+          {pendingRequests.length > 0 ? (
+            <span className="ml-2 rounded-full bg-linkedin-blue px-2.5 py-0.5 text-xs font-bold text-white">
+              {pendingRequests.length}
+            </span>
+          ) : null}
+        </h2>
+        {pendingRequests.length === 0 ? (
+          <EmptyState>No pending invitations.</EmptyState>
+        ) : (
+          <div className="grid gap-3">
+            {pendingRequests.map((req) => (
+              <div
+                className="flex items-center justify-between gap-4 rounded-lg border border-linkedin-border p-4"
+                key={req.request_id}
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-linkedin-text">
+                    {req.requester_id}
+                  </p>
+                  {req.message ? (
+                    <p className="mt-1 text-xs italic text-linkedin-muted">
+                      "{req.message}"
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-xs text-linkedin-muted">
+                    Received {formatDate(req.created_at)}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    className="linkedin-primary min-h-9 px-3 text-xs"
+                    disabled={busy}
+                    onClick={() => void respond(req.request_id, "accepted")}
+                    type="button"
+                  >
+                    <UserCheck className="h-4 w-4" />
+                    Accept
+                  </button>
+                  <button
+                    className="linkedin-ghost min-h-9 px-3 text-xs"
+                    disabled={busy}
+                    onClick={() => void respond(req.request_id, "rejected")}
+                    type="button"
+                  >
+                    <UserMinus className="h-4 w-4" />
+                    Ignore
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Accepted connections */}
+      <section className="linkedin-card p-5">
+        <h2 className="mb-4 text-lg font-bold text-linkedin-text">
+          My connections
+          {connections.length > 0 ? (
+            <span className="ml-2 text-sm font-semibold text-linkedin-muted">
+              {connections.length}
+            </span>
+          ) : null}
+        </h2>
+        {connections.length === 0 ? (
+          <EmptyState>No connections yet.</EmptyState>
+        ) : (
+          <div className="grid gap-2">
+            {connections.map((conn) => {
+              const otherId =
+                conn.member_a_id === session?.id ? conn.member_b_id : conn.member_a_id;
+              return (
+                <div
+                  className="flex items-center justify-between gap-3 rounded-lg border border-linkedin-border px-4 py-3"
+                  key={conn.connection_id}
+                >
+                  <p className="text-sm font-semibold text-linkedin-text">{otherId}</p>
+                  <p className="text-xs text-linkedin-muted">
+                    Connected {formatDate(conn.created_at)}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Find people */}
+      <section className="linkedin-card p-5">
+        <h2 className="mb-4 text-lg font-bold text-linkedin-text">Find people</h2>
+        <form className="flex gap-3" onSubmit={search}>
+          <input
+            className="linkedin-input flex-1"
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="Search by name, skill, or keyword..."
+            value={keyword}
+          />
+          <button
+            className="linkedin-primary min-h-10 px-4"
+            disabled={searchBusy}
+            type="submit"
+          >
+            <Search className="h-4 w-4" />
+            Search
+          </button>
+        </form>
+
+        {searchBusy ? (
+          <p className="mt-4 text-sm text-linkedin-muted">Searching...</p>
+        ) : null}
+
+        {searchResults.length > 0 ? (
+          <div className="mt-4 grid gap-3">
+            {searchResults.map((member) => (
+              <div
+                className="flex items-center gap-3 rounded-lg border border-linkedin-border p-3"
+                key={member.member_id}
+              >
+                <MemberAvatar
+                  name={memberDisplayName(member)}
+                  profile={member}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-linkedin-text">
+                    {memberDisplayName(member)}
+                  </p>
+                  {member.headline ? (
+                    <p className="line-clamp-1 text-xs text-linkedin-muted">
+                      {member.headline}
+                    </p>
+                  ) : null}
+                  {(member.skills ?? []).length > 0 ? (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {(member.skills ?? []).slice(0, 4).map((skill) => (
+                        <span
+                          className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-linkedin-muted"
+                          key={skill}
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <button
+                  className="linkedin-secondary min-h-9 shrink-0 px-3 text-xs"
+                  disabled={connecting[member.member_id]}
+                  onClick={() => void connect(member.member_id)}
+                  type="button"
+                >
+                  {connecting[member.member_id] ? (
+                    <>
+                      <UserCheck className="h-4 w-4" />
+                      Sent
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="h-4 w-4" />
+                      Connect
+                    </>
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {!searchBusy && searchResults.length === 0 && keyword ? (
+          <EmptyState>{`No members found for "${keyword}".`}</EmptyState>
+        ) : null}
+      </section>
+    </div>
+  );
+}

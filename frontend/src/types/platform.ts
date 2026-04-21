@@ -6,6 +6,7 @@ export interface Session {
   id: string;
   displayName: string;
   email: string;
+  profile?: MemberProfile | null;
 }
 
 export interface MemberProfile {
@@ -31,6 +32,7 @@ export interface MemberProfile {
 export interface Job {
   job_id: string;
   company_id?: string | null;
+  company_name?: string | null;
   recruiter_id: string;
   title: string;
   description: string;
@@ -140,4 +142,36 @@ export interface AiTaskResult {
   status: string;
   shortlist: Array<Record<string, unknown>>;
   outreach_draft?: string | null;
+}
+
+export interface Thread {
+  thread_id: string;
+  participant_ids: string[];
+}
+
+export interface Message {
+  message_id: string;
+  thread_id: string;
+  sender_id: string;
+  receiver_id: string;
+  text: string;
+  timestamp: string;
+}
+
+export interface Connection {
+  connection_id: string;
+  member_a_id: string;
+  member_b_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConnectionRequest {
+  request_id: string;
+  requester_id: string;
+  receiver_id: string;
+  status: string;
+  message?: string | null;
+  created_at: string;
+  updated_at: string;
 }

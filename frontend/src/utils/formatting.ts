@@ -1,3 +1,5 @@
+import type { Job, MemberProfile } from "../types/platform";
+
 export function shortId(id?: string | null): string {
   if (!id) return "n/a";
   return id.length <= 10 ? id : `${id.slice(0, 8)}...`;
@@ -70,4 +72,20 @@ export function formatLocation(location?: string | null): string {
 export function displayNameFromEmail(email: string): string {
   const local = email.split("@")[0] || email;
   return humanize(local.replace(/[._-]+/g, " "));
+}
+
+export function memberDisplayName(profile?: MemberProfile | null): string {
+  if (!profile) return "LinkedIn Member";
+  return [profile.first_name, profile.last_name].filter(Boolean).join(" ");
+}
+
+export function initialsFromName(name?: string | null): string {
+  const parts = (name ?? "LinkedIn Member").trim().split(/\s+/).filter(Boolean);
+  const initials = parts.slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
+  return initials || "in";
+}
+
+export function jobCompanyLabel(job?: Job | null): string {
+  if (!job) return "Company not listed";
+  return job.company_name || job.company_id || "Company not listed";
 }
