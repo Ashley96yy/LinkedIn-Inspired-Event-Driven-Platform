@@ -115,3 +115,54 @@ class TaskResultResponse(BaseModel):
     status: str
     shortlist: list[dict[str, Any]] = Field(default_factory=list)
     outreach_draft: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Metrics Dashboard (Task 32)
+# ---------------------------------------------------------------------------
+
+
+class DashboardRequest(BaseModel):
+    """
+    Empty request body reserved for future filters (date range, recruiter_id).
+
+    Kept as POST per team API convention even with no required fields today.
+    """
+
+    # Future-proof fields — not enforced yet:
+    recruiter_id: Optional[str] = None
+
+
+class OverviewMetricsResponse(BaseModel):
+    total_tasks: int
+    tasks_last_24h: int
+    approval_rate_percentage: float
+    avg_top_match_score: float
+
+
+class ApprovalMetricsResponse(BaseModel):
+    total_approvals: int
+    total_rejections: int
+    total_decisions: int
+    approval_rate_percentage: float
+    decisions_by_status: dict[str, int]
+
+
+class QualityMetricsResponse(BaseModel):
+    tasks_measured: int
+    avg_top_score: float
+    avg_match_count: float
+    score_distribution: dict[str, int]
+
+
+class WorkflowMetricsResponse(BaseModel):
+    tasks_by_status: dict[str, int]
+    avg_workflow_duration_ms: float
+    tasks_last_24h: int
+
+
+class DashboardResponse(BaseModel):
+    overview: OverviewMetricsResponse
+    approval: ApprovalMetricsResponse
+    quality: QualityMetricsResponse
+    workflow: WorkflowMetricsResponse
