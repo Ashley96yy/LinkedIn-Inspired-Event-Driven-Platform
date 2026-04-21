@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply m-0 min-h-screen min-w-80 bg-linkedin-background font-sans text-linkedin-text;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button {
+    @apply cursor-pointer;
+  }
+
+  button:disabled {
+    @apply cursor-not-allowed opacity-60;
+  }
+}
+
+@layer components {
+  .linkedin-input {
+    @apply min-h-12 w-full rounded border border-linkedin-border bg-white px-3 text-[15px] text-linkedin-text outline-none transition focus:border-linkedin-blue focus:ring-2 focus:ring-linkedin-blue/25;
+  }
+
+  .linkedin-textarea {
+    @apply min-h-28 w-full resize-y rounded border border-linkedin-border bg-white p-3 text-[15px] text-linkedin-text outline-none transition focus:border-linkedin-blue focus:ring-2 focus:ring-linkedin-blue/25;
+  }
+
+  .linkedin-label {
+    @apply grid gap-1.5 text-sm font-semibold text-linkedin-muted;
+  }
+
+  .linkedin-card {
+    @apply rounded-lg border border-linkedin-border bg-linkedin-card shadow-linkedin-soft;
+  }
+
+  .linkedin-primary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-linkedin-blue px-5 text-sm font-bold text-white transition hover:bg-linkedin-blue-dark focus:outline-none focus:ring-2 focus:ring-linkedin-blue/30 disabled:hover:bg-linkedin-blue;
+  }
+
+  .linkedin-secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-linkedin-blue bg-white px-5 text-sm font-bold text-linkedin-blue transition hover:border-linkedin-blue-dark hover:bg-linkedin-blue-light hover:text-linkedin-blue-dark focus:outline-none focus:ring-2 focus:ring-linkedin-blue/30;
+  }
+
+  .linkedin-ghost {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded px-3 text-sm font-bold text-linkedin-muted transition hover:bg-black/5 hover:text-linkedin-text focus:outline-none focus:ring-2 focus:ring-linkedin-blue/25;
+  }
+
+  .linkedin-pill {
+    @apply inline-flex min-h-9 items-center justify-center rounded-full border border-linkedin-border bg-white px-4 text-sm font-semibold text-linkedin-muted transition hover:border-linkedin-blue hover:bg-linkedin-blue-light hover:text-linkedin-blue;
+  }
+}
