@@ -9,11 +9,18 @@ from pydantic import BaseModel, Field, EmailStr
 
 
 class FunnelRequest(BaseModel):
+    """Request the view→save→apply conversion funnel for a single job."""
+
     job_id: str = Field(..., min_length=1)
     window_days: int = Field(30, ge=1, le=365)
 
 
 class FunnelResponse(BaseModel):
+    """
+    Conversion funnel metrics for a job over the requested window.
+    Percentages are None when the denominator is zero (avoids division-by-zero).
+    """
+
     job_id: str
     window_days: int
     views: int
@@ -30,11 +37,55 @@ class FunnelResponse(BaseModel):
 
 
 class RecruiterLoginRequest(BaseModel):
+    """Credentials for authenticating an existing recruiter account."""
+
     email: EmailStr
     password: str
 
 
+class RecruiterCreateRequest(BaseModel):
+    """
+    Payload for registering a new recruiter account.
+    Required: email, password, first/last name, company_name.
+    All company detail fields are optional — can be filled in later.
+    """
+
+    first_name: str = Field(..., min_length=1, max_length=100)
+    last_name: str = Field(..., min_length=1, max_length=100)
+    email: EmailStr
+    password: str = Field(..., min_length=6)
+    company_name: str = Field(..., min_length=1, max_length=255)
+    phone: Optional[str] = Field(None, max_length=30)
+    company_website: Optional[str] = Field(None, max_length=255)
+    company_industry: Optional[str] = Field(None, max_length=100)
+    company_size: Optional[str] = Field(
+        None,
+        max_length=50,
+        description="e.g. 1-10 | 11-50 | 51-200 | 201-500 | 1000+",
+    )
+
+
+class RecruiterResponse(BaseModel):
+    """
+    Public recruiter profile returned after create or login.
+    Never includes password_hash.
+    """
+
+    recruiter_id: str
+    email: str
+    first_name: str
+    last_name: str
+    phone: Optional[str] = None
+    company_name: str
+    company_website: Optional[str] = None
+    company_industry: Optional[str] = None
+    company_size: Optional[str] = None
+    role: str = "recruiter"
+
+
 class TokenResponse(BaseModel):
+    """JWT response returned on login or account creation."""
+
     access_token: str
     token_type: str = "bearer"
     recruiter_id: str

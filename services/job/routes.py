@@ -29,6 +29,7 @@ from services.job.models import (
     GetJobRequest,
     JobResponse,
     JobsByRecruiterRequest,
+    RecruiterCreateRequest,
     RecruiterDashboardRequest,
     RecruiterDashboardResponse,
     RecruiterLoginRequest,
@@ -88,6 +89,29 @@ def _emit_kafka_event(
 # ---------------------------------------------------------------------------
 # Recruiter auth
 # ---------------------------------------------------------------------------
+
+
+@router.post("/recruiters/create", response_model=TokenResponse, status_code=201)
+def create_recruiter(req: RecruiterCreateRequest):
+    """
+    Register a new recruiter account and return a JWT.
+
+    - Hashes the password and inserts a row into `recruiters`.
+    - Returns a token (role='recruiter') so the client is immediately
+      authenticated after sign-up — no separate login step needed.
+    - Returns 409 if the email is already registered.
+    """
+    try:
+        recruiter = db.create_recruiter(req.model_dump())
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+    token = create_access_token({"sub": recruiter["recruiter_id"], "role": "recruiter"})
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "recruiter_id": recruiter["recruiter_id"],
+    }
 
 
 @router.post("/recruiters/login", response_model=TokenResponse)
