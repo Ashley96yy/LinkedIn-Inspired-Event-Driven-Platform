@@ -38,3 +38,7 @@ db/seed/data/
 benchmarks/*.jtl
 benchmarks/report-*/
 jmeter.log
+
+.DS_Store
+__pycache__/
+*.pyc
