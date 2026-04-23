@@ -22,14 +22,14 @@ echo -n "recruiters: "; mysql_q "SELECT COUNT(*) FROM recruiters;"
 echo ""
 
 echo "===== Writing $BENCH_DIR/job_ids.csv (100 rows) ====="
-mysql_q "SELECT job_id FROM jobs WHERE is_open = 1 LIMIT 100;" > "$BENCH_DIR/job_ids.csv"
+mysql_q "SELECT job_id FROM jobs WHERE status = 'open' LIMIT 100;" > "$BENCH_DIR/job_ids.csv"
 wc -l "$BENCH_DIR/job_ids.csv"
 
 echo "===== Writing $BENCH_DIR/apply_pairs.csv (20,000 unique pairs) ====="
 mysql_q "SELECT CONCAT(m.member_id, ',', j.job_id)
          FROM members m
          CROSS JOIN jobs j
-         WHERE j.is_open = 1
+         WHERE j.status = 'open'
          LIMIT 20000;" > "$BENCH_DIR/apply_pairs.csv"
 wc -l "$BENCH_DIR/apply_pairs.csv"
 

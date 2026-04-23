@@ -38,6 +38,29 @@ truncate_applications() {
     >/dev/null
 }
 
+wait_ready() {
+  # Poll the gateway until it can route to the target service.
+  # We hit a real service path (not nginx-local /health) because we need
+  # to prove the upstream DNS and upstream connection both work.
+  # 200 OR 404 both mean "gateway reached service"; 502/503 mean "not ready".
+  local probe_path="$1"
+  local probe_body="$2"
+  local i=0
+  while [[ $i -lt 120 ]]; do
+    local code
+    code=$(curl -s -o /dev/null -w "%{http_code}" -m 3 \
+      -X POST "http://localhost:8000${probe_path}" \
+      -H "Content-Type: application/json" -d "$probe_body" 2>/dev/null || echo "000")
+    if [[ "$code" == "200" || "$code" == "404" ]]; then
+      echo "  service ready (probe ${probe_path} -> ${code} after ${i}s)"
+      return 0
+    fi
+    sleep 2
+    i=$((i + 2))
+  done
+  echo "  WARNING: service not ready after ${i}s — continuing anyway"
+}
+
 apply_config() {
   local cfg="$1"
   local scenario="$2"   # a or b
@@ -60,19 +83,32 @@ apply_config() {
     docker compose stop redis >/dev/null
   fi
 
-  # Kafka toggle + service scale
-  # KAFKA_ENABLED is read by the application service at startup, so restart
-  # the target service(s) with the right env.
-  local target_svc
+  local target_svc probe_path probe_body
   if [[ "$scenario" == "a" ]]; then
     target_svc=job_service
+    probe_path=/jobs/search
+    probe_body='{"limit":1,"offset":0}'
   else
     target_svc=application_service
+    probe_path=/applications/get
+    probe_body='{"application_id":"nonexistent"}'
   fi
 
+  # Scale down reliably: stop + rm ALL replicas before re-creating at desired
+  # scale. Plain `up --scale=N` does not remove extras when transitioning from
+  # 3 back to 1.
+  docker compose stop "$target_svc" >/dev/null 2>&1 || true
+  docker compose rm -f "$target_svc" >/dev/null 2>&1 || true
+
   KAFKA_ENABLED="$KAFKA" docker compose up -d --scale "${target_svc}=${SCALE}" \
-    --force-recreate --no-deps "$target_svc" >/dev/null
-  sleep 5
+    --no-deps "$target_svc" >/dev/null
+
+  # Nginx caches upstream IPs at startup; recreated services get new IPs.
+  # Restart gateway so it re-resolves the upstream DNS.
+  docker compose restart gateway >/dev/null
+
+  # Wait for the service+gateway path to actually serve traffic.
+  wait_ready "$probe_path" "$probe_body"
 }
 
 run_scenario() {
