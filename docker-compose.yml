@@ -1,86 +1,255 @@
+version: "3.9"
+
+networks:
+  linkedin_net:
+    name: linkedin_net
+    driver: bridge
+
 services:
-  zookeeper:
-    image: confluentinc/cp-zookeeper:7.6.0
-    container_name: zookeeper
-    environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-    ports:
-      - "${ZOOKEEPER_PORT:-2181}:2181"
-    healthcheck:
-      test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep Mode"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
-
-  kafka:
-    image: confluentinc/cp-kafka:7.6.0
-    container_name: kafka
-    depends_on:
-      zookeeper:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:${KAFKA_PORT:-9092}
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:${KAFKA_PORT:-9092}
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-    ports:
-      - "${KAFKA_PORT:-9092}:9092"
-    healthcheck:
-      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:${KAFKA_PORT:-9092} --list >/dev/null 2>&1"]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 40s
-
-  redis:
-    image: redis:8-alpine
-    container_name: redis
-    ports:
-      - "${REDIS_PORT:-6380}:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
   mysql:
     image: mysql:8.4
-    container_name: mysql
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-linkedin_distributed_systems}
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: linkedin_distributed_systems
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      # Schema files auto-run on first container start in alphabetical order.
-      # Do not reorder these — schema.sql must run first, then alter_schema.sql, then indexes.sql.
-      - ./db/mysql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
-      - ./db/mysql/alter_schema.sql:/docker-entrypoint-initdb.d/02_alter_schema.sql:ro
-      - ./db/mysql/indexes.sql:/docker-entrypoint-initdb.d/03_indexes.sql:ro
+      - ./db/mysql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./db/mysql/indexes.sql:/docker-entrypoint-initdb.d/02_indexes.sql
+      - ./db/mysql/alter_schema.sql:/docker-entrypoint-initdb.d/03_alter_schema.sql
+    networks:
+      - linkedin_net
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 30s
 
   mongodb:
-    image: mongo:8
-    container_name: mongodb
+    image: mongo:7.0
     ports:
-      - "${MONGO_PORT:-27017}:27017"
+      - "27017:27017"
     volumes:
       - mongo_data:/data/db
-      - ./db/mongo/init.js:/docker-entrypoint-initdb.d/init.js:ro
+    networks:
+      - linkedin_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  redis:
+    image: redis:7.2-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - linkedin_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - linkedin_net
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    networks:
+      - linkedin_net
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  gateway:
+    build:
+      context: gateway/
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    networks:
+      - linkedin_net
+    restart: unless-stopped
+
+  profile_service:
+    build:
+      context: .
+      dockerfile: services/profile/Dockerfile
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: supersecretkey
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+      - linkedin_net
+    restart: unless-stopped
+
+  job_service:
+    build:
+      context: .
+      dockerfile: services/job/Dockerfile
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: supersecretkey
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+      - linkedin_net
+    restart: unless-stopped
+
+  application_service:
+    build:
+      context: .
+      dockerfile: services/application/Dockerfile
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: supersecretkey
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+      - linkedin_net
+    restart: unless-stopped
+
+  message_connection_service:
+    build:
+      context: .
+      dockerfile: services/message_connection/Dockerfile
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: supersecretkey
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+      - linkedin_net
+    restart: unless-stopped
+
+  ai_service:
+    build:
+      context: .
+      dockerfile: services/ai/Dockerfile
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: supersecretkey
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+      - linkedin_net
+    restart: unless-stopped
+
+  application_worker:
+    build:
+      context: .
+      dockerfile: services/application/Dockerfile.worker
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: supersecretkey
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+      - linkedin_net
+    restart: unless-stopped
+
+  ai_worker:
+    build:
+      context: .
+      dockerfile: services/ai/Dockerfile.worker
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: supersecretkey
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+      - linkedin_net
+    restart: unless-stopped
 
 volumes:
   mysql_data:
