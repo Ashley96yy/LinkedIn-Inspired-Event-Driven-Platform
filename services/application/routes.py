@@ -4,6 +4,7 @@ All endpoints use POST as specified in the project API contract.
 """
 
 import logging
+import os
 
 from fastapi import APIRouter, HTTPException
 
@@ -29,8 +30,18 @@ logger = logging.getLogger(__name__)
 _producer = None
 
 
+class _NoOpProducer:
+    # Used when KAFKA_ENABLED=false (benchmark runs). Keeps the submit path
+    # green without emitting events; AI worker simply receives nothing.
+    def produce_event(self, topic, **kwargs):
+        logger.debug("KAFKA_ENABLED=false: skipping produce topic=%s", topic)
+        return {}
+
+
 def _get_producer():
     global _producer
+    if os.getenv("KAFKA_ENABLED", "true").lower() in ("false", "0", "no"):
+        return _NoOpProducer()
     if _producer is None:
         from shared.kafka.producer import KafkaProducer
 
