@@ -490,6 +490,15 @@ export const api = {
     );
   },
 
+  deleteMember(memberId: string, token: string) {
+    return post<{ message: string; member_id: string }>(
+      "profile",
+      "/members/delete",
+      { member_id: memberId },
+      { token },
+    );
+  },
+
   updateMember(
     memberId: string,
     payload: Partial<{

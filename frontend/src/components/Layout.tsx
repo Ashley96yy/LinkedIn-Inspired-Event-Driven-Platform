@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { Briefcase, FileText, Home, LogOut, Mail, Search, UserCircle, Users } from "lucide-react";
+import { FileText, Home, LogOut, Mail, Search, UserCircle, Users } from "lucide-react";
 import { Link, Navigate, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import type { Role } from "../types/platform";
@@ -84,9 +84,6 @@ export function AppLayout() {
                 <>
                   <AppNavLink icon={Users} to="/recruiter/dashboard">
                     Dashboard
-                  </AppNavLink>
-                  <AppNavLink icon={Briefcase} to="/recruiter/jobs">
-                    Jobs
                   </AppNavLink>
                 </>
               )}

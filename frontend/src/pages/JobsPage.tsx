@@ -111,7 +111,7 @@ export function JobsPage() {
     setMessage(null);
     setError(null);
     try {
-      const response = await api.submitApplication({
+      await api.submitApplication({
         job_id: selectedJob.job_id,
         member_id: session.id,
         resume_ref: `member:${session.id}:resume`,
