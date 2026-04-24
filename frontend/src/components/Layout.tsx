@@ -38,9 +38,6 @@ export function PublicLayout() {
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-4">
         <LinkedInLogo />
         <nav className="flex items-center gap-2">
-          <Link className="linkedin-ghost" to="/recruiter/login">
-            Recruiter
-          </Link>
           <Link className="linkedin-secondary min-h-10 px-4" to="/login">
             Sign in
           </Link>
