@@ -58,6 +58,11 @@ def _row_to_dict(row: tuple, cursor) -> dict:
 
 
 def get_recruiter_by_email(email: str) -> Optional[dict]:
+    """
+    Look up a recruiter by email address — used by the login endpoint.
+    Returns a dict that includes password_hash so the caller can verify
+    the credential. Returns None if no recruiter with that email exists.
+    """
     conn = get_connection()
     try:
         cursor = conn.cursor()
@@ -76,12 +81,16 @@ def get_recruiter_by_email(email: str) -> Optional[dict]:
 
 
 def get_recruiter(recruiter_id: str) -> Optional[dict]:
+    """
+    Fetch a single recruiter by primary key.
+    Returns a dict with profile fields (no password_hash) or None if not found.
+    """
     conn = get_connection()
     try:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT recruiter_id, email, company_name, company_industry, company_size, "
-            "first_name, last_name, phone, role "
+            "SELECT recruiter_id, email, company_name, company_website, "
+            "company_industry, company_size, first_name, last_name, phone, role "
             "FROM recruiters WHERE recruiter_id = %s",
             (recruiter_id,),
         )
@@ -92,6 +101,54 @@ def get_recruiter(recruiter_id: str) -> Optional[dict]:
         return dict(zip(cols, row))
     finally:
         conn.close()
+
+
+def create_recruiter(data: dict) -> dict:
+    """
+    Insert a new recruiter account into the `recruiters` table.
+
+    Hashes the plaintext password before storing. Populates all optional
+    company fields (website, industry, size) when provided. The `role`
+    column is always set to 'recruiter'.
+
+    Returns the newly created recruiter dict (via get_recruiter — no password_hash).
+    Raises ValueError if the email is already registered (duplicate key).
+    """
+    recruiter_id = str(uuid.uuid4())
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            INSERT INTO recruiters
+            (recruiter_id, email, password_hash,
+             first_name, last_name, phone,
+             company_name, company_website,
+             company_industry, company_size, role)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                recruiter_id,
+                data["email"],
+                pwd_context.hash(data["password"]),
+                data["first_name"],
+                data["last_name"],
+                data.get("phone"),
+                data["company_name"],
+                data.get("company_website"),
+                data.get("company_industry"),
+                data.get("company_size"),
+                "recruiter",
+            ),
+        )
+        conn.commit()
+    except IntegrityError as e:
+        conn.rollback()
+        raise ValueError(f"Email '{data['email']}' already exists") from e
+    finally:
+        conn.close()
+
+    return get_recruiter(recruiter_id)
 
 
 # ---------------------------------------------------------------------------
@@ -168,6 +225,10 @@ def create_job(recruiter_id: str, data: dict) -> dict:
 
 
 def get_job(job_id: str) -> Optional[dict]:
+    """
+    Fetch a single job by primary key.
+    Returns the full job dict (all columns) or None if not found.
+    """
     conn = get_connection()
     try:
         cursor = conn.cursor()
@@ -309,6 +370,10 @@ def search_jobs(
 def get_jobs_by_recruiter(
     recruiter_id: str, limit: int = 20, offset: int = 0
 ) -> List[dict]:
+    """
+    Return all jobs (any status) posted by the given recruiter,
+    sorted newest-first. Supports pagination via limit/offset.
+    """
     conn = get_connection()
     try:
         cursor = conn.cursor()

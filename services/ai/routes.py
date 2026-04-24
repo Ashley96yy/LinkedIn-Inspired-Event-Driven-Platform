@@ -21,7 +21,18 @@ from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from services.ai import db
 from services.ai.config import AI_REQUESTS_TOPIC
 from services.ai.matching import rank_candidates
+from services.ai.metrics_dashboard import (
+    get_approval_metrics,
+    get_full_dashboard,
+    get_quality_metrics,
+    get_workflow_metrics,
+)
 from services.ai.models import (
+    ApprovalMetricsResponse,
+    DashboardRequest,
+    DashboardResponse,
+    QualityMetricsResponse,
+    WorkflowMetricsResponse,
     MatchCandidatesRequest,
     MatchCandidatesResponse,
     ParseResumeRequest,
@@ -239,3 +250,38 @@ async def websocket_endpoint(ws: WebSocket, task_id: str):
         pass
     finally:
         await ws_manager.disconnect(task_id, ws)
+
+
+# ---------------------------------------------------------------------------
+# Metrics Dashboard endpoints (Task 32)
+# ---------------------------------------------------------------------------
+
+
+@router.post("/ai/metrics/dashboard", response_model=DashboardResponse)
+def metrics_dashboard(req: DashboardRequest):
+    """
+    Full dashboard overview — bundles all sections in one response.
+
+    Intended for the main dashboard landing page; frontends can also hit
+    individual /approval, /quality, /workflow endpoints for drill-down views.
+    """
+    # req.recruiter_id reserved for future filtering; unused for MVP
+    return get_full_dashboard()
+
+
+@router.post("/ai/metrics/dashboard/approval", response_model=ApprovalMetricsResponse)
+def metrics_dashboard_approval(req: DashboardRequest):
+    """Approval stats — approvals vs rejections, approval rate."""
+    return get_approval_metrics()
+
+
+@router.post("/ai/metrics/dashboard/quality", response_model=QualityMetricsResponse)
+def metrics_dashboard_quality(req: DashboardRequest):
+    """Match-quality stats — avg top score, score distribution."""
+    return get_quality_metrics()
+
+
+@router.post("/ai/metrics/dashboard/workflow", response_model=WorkflowMetricsResponse)
+def metrics_dashboard_workflow(req: DashboardRequest):
+    """Workflow stats — tasks by status, avg duration, 24h activity."""
+    return get_workflow_metrics()

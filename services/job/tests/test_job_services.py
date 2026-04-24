@@ -240,6 +240,166 @@ class TestRecruiterLogin:
 
 
 # ---------------------------------------------------------------------------
+# Create recruiter — POST /recruiters/create
+# ---------------------------------------------------------------------------
+
+
+class TestRecruiterCreate:
+    def test_create_success_returns_201_and_token(self):
+        """Happy path: all required fields → 201 with a valid JWT token."""
+        resp = client.post(
+            "/recruiters/create",
+            json={
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "email": _unique_email(),
+                "password": DEFAULT_PASSWORD,
+                "company_name": "Acme Corp",
+            },
+        )
+        assert resp.status_code == 201
+        data = resp.json()
+        assert "access_token" in data
+        assert "recruiter_id" in data
+        assert data["token_type"] == "bearer"
+        assert len(data["access_token"]) > 0
+
+    def test_create_with_all_optional_fields(self):
+        """Optional fields (phone, website, industry, size) are accepted."""
+        resp = client.post(
+            "/recruiters/create",
+            json={
+                "first_name": "Bob",
+                "last_name": "Jones",
+                "email": _unique_email(),
+                "password": DEFAULT_PASSWORD,
+                "company_name": "Tech Inc",
+                "phone": "555-1234",
+                "company_website": "https://techinc.example.com",
+                "company_industry": "Technology",
+                "company_size": "51-200",
+            },
+        )
+        assert resp.status_code == 201
+        assert "access_token" in resp.json()
+
+    def test_create_token_works_for_job_creation(self):
+        """Token returned by /recruiters/create must be usable to create a job."""
+        resp = client.post(
+            "/recruiters/create",
+            json={
+                "first_name": "Alice",
+                "last_name": "Dev",
+                "email": _unique_email(),
+                "password": DEFAULT_PASSWORD,
+                "company_name": "StartupXYZ",
+            },
+        )
+        assert resp.status_code == 201
+        token = resp.json()["access_token"]
+
+        job_resp = _create_job(token)
+        assert job_resp.status_code == 201
+
+    def test_create_then_login_succeeds(self):
+        """Password must be stored correctly — login must work right after create."""
+        email = _unique_email()
+        create_resp = client.post(
+            "/recruiters/create",
+            json={
+                "first_name": "Test",
+                "last_name": "User",
+                "email": email,
+                "password": DEFAULT_PASSWORD,
+                "company_name": "Corp",
+            },
+        )
+        assert create_resp.status_code == 201
+
+        login_resp = client.post(
+            "/recruiters/login",
+            json={"email": email, "password": DEFAULT_PASSWORD},
+        )
+        assert login_resp.status_code == 200
+        assert "access_token" in login_resp.json()
+
+    def test_create_duplicate_email_returns_409(self):
+        """Registering the same email twice must be rejected with 409."""
+        email = _unique_email()
+        payload = {
+            "first_name": "Dupe",
+            "last_name": "Test",
+            "email": email,
+            "password": DEFAULT_PASSWORD,
+            "company_name": "Corp",
+        }
+        resp1 = client.post("/recruiters/create", json=payload)
+        assert resp1.status_code == 201
+
+        resp2 = client.post("/recruiters/create", json=payload)
+        assert resp2.status_code == 409
+        assert "already exists" in resp2.json()["detail"].lower()
+
+    def test_create_missing_company_name_rejected(self):
+        """company_name is required — omitting it must return 422."""
+        resp = client.post(
+            "/recruiters/create",
+            json={
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "email": _unique_email(),
+                "password": DEFAULT_PASSWORD,
+            },
+        )
+        assert resp.status_code == 422
+
+    def test_create_short_password_rejected(self):
+        """Passwords under 6 characters must be rejected at validation (422)."""
+        resp = client.post(
+            "/recruiters/create",
+            json={
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "email": _unique_email(),
+                "password": "ab",
+                "company_name": "Corp",
+            },
+        )
+        assert resp.status_code == 422
+
+    def test_create_invalid_email_rejected(self):
+        """Malformed email must be rejected by Pydantic validation (422)."""
+        resp = client.post(
+            "/recruiters/create",
+            json={
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "email": "not-an-email",
+                "password": DEFAULT_PASSWORD,
+                "company_name": "Corp",
+            },
+        )
+        assert resp.status_code == 422
+
+    def test_create_password_not_in_response(self):
+        """Password or password_hash must never appear in the response body."""
+        resp = client.post(
+            "/recruiters/create",
+            json={
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "email": _unique_email(),
+                "password": DEFAULT_PASSWORD,
+                "company_name": "Corp",
+            },
+        )
+        assert resp.status_code == 201
+        data = resp.json()
+        assert "password" not in data
+        assert "password_hash" not in data
+
+
+# ---------------------------------------------------------------------------
 # Create job
 # ---------------------------------------------------------------------------
 
