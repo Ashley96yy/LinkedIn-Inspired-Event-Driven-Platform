@@ -205,7 +205,10 @@ function JobRecommendations({ session }: { session: Session }) {
               </div>
             </div>
             <div className="mt-3 flex gap-2">
-              <Link className="linkedin-secondary min-h-8 px-3 text-xs" to="/jobs">
+              <Link
+                className="linkedin-secondary min-h-8 px-3 text-xs"
+                to={`/jobs?job=${job.job_id}`}
+              >
                 View job
               </Link>
               <button

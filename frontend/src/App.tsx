@@ -7,7 +7,13 @@ import {
 } from "./components/Layout";
 import { AuthProvider } from "./context/AuthContext";
 import { ApplicationsPage } from "./pages/ApplicationsPage";
-import { LoginPage, RecruiterLoginPage, SignupPage } from "./pages/AuthPages";
+import { AiTaskPage } from "./pages/AiTaskPage";
+import {
+  LoginPage,
+  RecruiterLoginPage,
+  RecruiterSignupPage,
+  SignupPage,
+} from "./pages/AuthPages";
 import { JobsPage } from "./pages/JobsPage";
 import { LandingPage } from "./pages/LandingPage";
 import { HomeFeed } from "./components/HomeFeed";
@@ -40,6 +46,7 @@ export default function App() {
               <Route path="login" element={<LoginPage />} />
               <Route path="signup" element={<SignupPage />} />
               <Route path="recruiter/login" element={<RecruiterLoginPage />} />
+              <Route path="recruiter/signup" element={<RecruiterSignupPage />} />
             </Route>
           </Route>
 
@@ -58,6 +65,7 @@ export default function App() {
             <Route element={<AppLayout />}>
               <Route path="recruiter/dashboard" element={<RecruiterDashboardPage />} />
               <Route path="recruiter/jobs" element={<RecruiterDashboardPage />} />
+              <Route path="recruiter/ai/:taskId" element={<AiTaskPage />} />
             </Route>
           </Route>
 

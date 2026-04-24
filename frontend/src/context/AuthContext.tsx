@@ -19,6 +19,13 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<Session>;
   signup: (email: string, password: string) => Promise<Session>;
   recruiterLogin: (email: string, password: string) => Promise<Session>;
+  recruiterSignup: (payload: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+    companyName: string;
+  }) => Promise<Session>;
   refreshMemberProfile: () => Promise<MemberProfile | null>;
   logout: () => void;
   hasRole: (role: Role) => boolean;
@@ -118,6 +125,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [commitSession],
   );
 
+  const recruiterSignup = useCallback(
+    async ({
+      firstName,
+      lastName,
+      email,
+      password,
+      companyName,
+    }: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      password: string;
+      companyName: string;
+    }) => {
+      const trimmedEmail = email.trim();
+      const token = await api.createRecruiter({
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        email: trimmedEmail,
+        password,
+        company_name: companyName.trim(),
+      });
+      const next: Session = {
+        role: "recruiter",
+        id: token.recruiter_id,
+        token: token.access_token,
+        email: trimmedEmail,
+        displayName: [firstName.trim(), lastName.trim()].filter(Boolean).join(" "),
+      };
+      commitSession(next);
+      return next;
+    },
+    [commitSession],
+  );
+
   const refreshMemberProfile = useCallback(async () => {
     if (!session || session.role !== "member") return null;
     const profile = await api.getMember(session.id, session.token);
@@ -145,11 +187,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       signup,
       recruiterLogin,
+      recruiterSignup,
       refreshMemberProfile,
       logout: () => commitSession(null),
       hasRole: (role: Role) => session?.role === role,
     }),
-    [commitSession, login, recruiterLogin, refreshMemberProfile, session, signup],
+    [
+      commitSession,
+      login,
+      recruiterLogin,
+      recruiterSignup,
+      refreshMemberProfile,
+      session,
+      signup,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -23,6 +23,7 @@ export function NetworkPage() {
   const [connecting, setConnecting] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [searchBusy, setSearchBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadRequests = useCallback(async () => {
@@ -46,9 +47,12 @@ export function NetworkPage() {
   const respond = async (requestId: string, status: "accepted" | "rejected") => {
     if (!session) return;
     setBusy(true);
+    setMessage(null);
+    setError(null);
     try {
       await api.updateConnectionRequest(session.id, requestId, status);
       await loadRequests();
+      setMessage(status === "accepted" ? "Connection request accepted." : "Connection request ignored.");
     } catch (err) {
       setError(describeError(err));
     } finally {
@@ -76,11 +80,17 @@ export function NetworkPage() {
 
   const connect = async (memberId: string) => {
     if (!session) return;
+    setMessage(null);
+    setError(null);
     setConnecting((prev) => ({ ...prev, [memberId]: true }));
     try {
       await api.createConnectionRequest(session.id, memberId);
+      await loadRequests();
+      setSearchResults((current) => current.filter((member) => member.member_id !== memberId));
+      setMessage("Connection request sent.");
     } catch (err) {
       setError(describeError(err));
+    } finally {
       setConnecting((prev) => {
         const next = { ...prev };
         delete next[memberId];
@@ -103,6 +113,7 @@ export function NetworkPage() {
         </div>
       </section>
 
+      <Feedback message={message} />
       <Feedback message={error} tone="error" />
 
       {/* Pending invitations */}
