@@ -8,7 +8,6 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-import mysql.connector
 from mysql.connector import IntegrityError
 from mysql.connector import pooling
 from passlib.context import CryptContext
