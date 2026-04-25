@@ -34,6 +34,12 @@ export function MessagesPage() {
     [profiles],
   );
 
+  const otherParticipantId = useCallback(
+    (thread: Thread) =>
+      thread.participant_ids.find((memberId) => memberId !== session?.id) ?? "",
+    [session?.id],
+  );
+
   const resolveMembers = useCallback(
     async (memberIds: string[]) => {
       if (!session) return;
@@ -65,10 +71,11 @@ export function MessagesPage() {
       const result = await api.messageThreads(session.id);
       setThreads(result);
       setSelectedThreadId((current) => current ?? result[0]?.thread_id ?? null);
+      setReceiverId((current) => current || (result[0] ? otherParticipantId(result[0]) : ""));
     } catch (loadError) {
       setError(describeError(loadError));
     }
-  }, [session]);
+  }, [otherParticipantId, session]);
 
   const loadMessages = useCallback(
     async (threadId: string) => {
@@ -91,6 +98,13 @@ export function MessagesPage() {
   useEffect(() => {
     if (selectedThreadId) void loadMessages(selectedThreadId);
   }, [loadMessages, selectedThreadId]);
+
+  useEffect(() => {
+    const selectedThread = threads.find((thread) => thread.thread_id === selectedThreadId);
+    if (selectedThread) {
+      setReceiverId(otherParticipantId(selectedThread));
+    }
+  }, [otherParticipantId, selectedThreadId, threads]);
 
   useEffect(() => {
     const memberId = searchParams.get("member");
@@ -116,11 +130,16 @@ export function MessagesPage() {
     setBusy(true);
     setMessage(null);
     setError(null);
+    const trimmedReceiverId = receiverId.trim();
+    if (!trimmedReceiverId) {
+      setBusy(false);
+      setError("Choose a thread or enter a receiver member ID.");
+      return;
+    }
     try {
-      const sent = await api.sendMessage(session.id, receiverId.trim(), text.trim());
+      const sent = await api.sendMessage(session.id, trimmedReceiverId, text.trim());
       setMessage("Message sent.");
       setText("");
-      setReceiverId("");
       setSelectedThreadId(sent.thread_id);
       await loadThreads();
       await loadMessages(sent.thread_id);
@@ -153,7 +172,10 @@ export function MessagesPage() {
                       : "border-linkedin-border bg-white hover:border-linkedin-blue"
                   }`}
                   key={thread.thread_id}
-                  onClick={() => setSelectedThreadId(thread.thread_id)}
+                  onClick={() => {
+                    setSelectedThreadId(thread.thread_id);
+                    setReceiverId(otherParticipantId(thread));
+                  }}
                   type="button"
                 >
                   <MemberAvatar

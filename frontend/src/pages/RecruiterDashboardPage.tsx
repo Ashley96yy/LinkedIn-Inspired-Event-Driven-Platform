@@ -267,7 +267,7 @@ export function RecruiterDashboardPage() {
     setError(null);
     setMessage(null);
     try {
-      await api.closeJob(jobId, session.id, session.token);
+      await api.closeJob(jobId, session.token);
       setMessage("Job closed.");
       await load();
     } catch (closeError) {
@@ -680,7 +680,6 @@ export function RecruiterDashboardPage() {
       {showCreateJob && session ? (
         <CreateJobModal
           busy={busy}
-          recruiterId={session.id}
           onClose={() => setShowCreateJob(false)}
           onCreate={createJob}
         />
@@ -692,7 +691,6 @@ export function RecruiterDashboardPage() {
 // ── Create Job Modal ──────────────────────────────────────────────────────────
 
 interface CreateJobModalProps {
-  recruiterId: string;
   busy: boolean;
   onCreate: (payload: Parameters<typeof api.createJob>[0]) => void;
   onClose: () => void;
@@ -710,10 +708,9 @@ const workModes = [
   { value: "onsite", label: "Onsite" },
 ];
 
-function CreateJobModal({ recruiterId, busy, onCreate, onClose }: CreateJobModalProps) {
+function CreateJobModal({ busy, onCreate, onClose }: CreateJobModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [companyName, setCompanyName] = useState("");
   const [location, setLocation] = useState("");
   const [employmentType, setEmploymentType] = useState("full_time");
   const [workMode, setWorkMode] = useState("hybrid");
@@ -729,12 +726,10 @@ function CreateJobModal({ recruiterId, busy, onCreate, onClose }: CreateJobModal
       .map((s) => s.trim())
       .filter(Boolean);
     onCreate({
-      recruiter_id: recruiterId,
       title: title.trim(),
       description: description.trim(),
       location: location.trim(),
       employment_type: employmentType,
-      company_name: companyName.trim() || undefined,
       work_mode: workMode,
       industry: industry.trim() || undefined,
       skills_required: skills.length > 0 ? skills : undefined,
@@ -763,15 +758,6 @@ function CreateJobModal({ recruiterId, busy, onCreate, onClose }: CreateJobModal
               placeholder="e.g. Senior Software Engineer"
               required
               value={title}
-            />
-          </label>
-          <label className="linkedin-label">
-            Company name
-            <input
-              className="linkedin-input"
-              onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="e.g. Acme Corp"
-              value={companyName}
             />
           </label>
           <label className="linkedin-label">
