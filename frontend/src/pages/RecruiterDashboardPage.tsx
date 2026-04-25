@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Loader2, Plus, Sparkles, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { BarChart, LineChart, MetricTile } from "../components/Charts";
 import { EmptyState } from "../components/EmptyState";
 import { Feedback } from "../components/Feedback";
@@ -537,6 +538,14 @@ export function RecruiterDashboardPage() {
                 {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
                 Trigger AI shortlist
               </button>
+              {aiTask ? (
+                <Link
+                  className="linkedin-secondary min-h-10 px-4"
+                  to={`/recruiter/ai/${aiTask.task_id}`}
+                >
+                  Open task details
+                </Link>
+              ) : null}
               {aiEvents.length > 0 ? (
                 <div className="grid gap-2 rounded-lg border border-linkedin-border bg-neutral-50 p-3">
                   {aiEvents.map((event, index) => (
@@ -580,7 +589,7 @@ export function RecruiterDashboardPage() {
                     Outreach draft
                     <textarea
                       className="linkedin-textarea"
-                      onChange={(event) => setEditedOutreach(event.currentTarget.value)}
+                      onChange={(event) => setEditedOutreach(event.target.value)}
                       rows={7}
                       value={editedOutreach}
                     />
@@ -689,15 +698,24 @@ interface CreateJobModalProps {
   onClose: () => void;
 }
 
-const employmentTypes = ["full-time", "part-time", "contract", "internship", "temporary"];
-const workModes = ["remote", "hybrid", "on-site"];
+const employmentTypes = [
+  { value: "full_time", label: "Full time" },
+  { value: "part_time", label: "Part time" },
+  { value: "contract", label: "Contract" },
+  { value: "internship", label: "Internship" },
+];
+const workModes = [
+  { value: "remote", label: "Remote" },
+  { value: "hybrid", label: "Hybrid" },
+  { value: "onsite", label: "Onsite" },
+];
 
 function CreateJobModal({ recruiterId, busy, onCreate, onClose }: CreateJobModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [location, setLocation] = useState("");
-  const [employmentType, setEmploymentType] = useState("full-time");
+  const [employmentType, setEmploymentType] = useState("full_time");
   const [workMode, setWorkMode] = useState("hybrid");
   const [industry, setIndustry] = useState("");
   const [skillsInput, setSkillsInput] = useState("");
@@ -774,9 +792,9 @@ function CreateJobModal({ recruiterId, busy, onCreate, onClose }: CreateJobModal
                 onChange={(e) => setEmploymentType(e.target.value)}
                 value={employmentType}
               >
-                {employmentTypes.map((t) => (
-                  <option key={t} value={t}>
-                    {t.charAt(0).toUpperCase() + t.slice(1)}
+                {employmentTypes.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
                   </option>
                 ))}
               </select>
@@ -788,9 +806,9 @@ function CreateJobModal({ recruiterId, busy, onCreate, onClose }: CreateJobModal
                 onChange={(e) => setWorkMode(e.target.value)}
                 value={workMode}
               >
-                {workModes.map((m) => (
-                  <option key={m} value={m}>
-                    {m.charAt(0).toUpperCase() + m.slice(1)}
+                {workModes.map((mode) => (
+                  <option key={mode.value} value={mode.value}>
+                    {mode.label}
                   </option>
                 ))}
               </select>

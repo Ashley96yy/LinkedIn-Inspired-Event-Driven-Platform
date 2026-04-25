@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { Briefcase, FileText, Home, LogOut, Mail, Search, UserCircle, Users } from "lucide-react";
+import { FileText, Home, LogOut, Mail, Search, UserCircle, Users } from "lucide-react";
 import { Link, Navigate, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import type { Role } from "../types/platform";
@@ -38,9 +38,6 @@ export function PublicLayout() {
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-4">
         <LinkedInLogo />
         <nav className="flex items-center gap-2">
-          <Link className="linkedin-ghost" to="/recruiter/login">
-            Recruiter
-          </Link>
           <Link className="linkedin-secondary min-h-10 px-4" to="/login">
             Sign in
           </Link>
@@ -87,9 +84,6 @@ export function AppLayout() {
                 <>
                   <AppNavLink icon={Users} to="/recruiter/dashboard">
                     Dashboard
-                  </AppNavLink>
-                  <AppNavLink icon={Briefcase} to="/recruiter/jobs">
-                    Jobs
                   </AppNavLink>
                 </>
               )}

@@ -111,7 +111,7 @@ export function JobsPage() {
     setMessage(null);
     setError(null);
     try {
-      const response = await api.submitApplication({
+      await api.submitApplication({
         job_id: selectedJob.job_id,
         member_id: session.id,
         resume_ref: `member:${session.id}:resume`,
@@ -160,9 +160,10 @@ export function JobsPage() {
               Keyword
               <input
                 className="linkedin-input"
-                onChange={(event) =>
-                  setFilters((current) => ({ ...current, keyword: event.currentTarget.value }))
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setFilters((current) => ({ ...current, keyword: value }));
+                }}
                 placeholder="Engineer, product"
                 value={filters.keyword}
               />
@@ -171,9 +172,10 @@ export function JobsPage() {
               Location
               <input
                 className="linkedin-input"
-                onChange={(event) =>
-                  setFilters((current) => ({ ...current, location: event.currentTarget.value }))
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setFilters((current) => ({ ...current, location: value }));
+                }}
                 placeholder="San Jose"
                 value={filters.location}
               />
@@ -182,12 +184,13 @@ export function JobsPage() {
               Type
               <select
                 className="linkedin-input"
-                onChange={(event) =>
+                onChange={(event) => {
+                  const value = event.target.value;
                   setFilters((current) => ({
                     ...current,
-                    employment_type: event.currentTarget.value,
-                  }))
-                }
+                    employment_type: value,
+                  }));
+                }}
                 value={filters.employment_type}
               >
                 <option value="">Any</option>
@@ -201,9 +204,10 @@ export function JobsPage() {
               Mode
               <select
                 className="linkedin-input"
-                onChange={(event) =>
-                  setFilters((current) => ({ ...current, work_mode: event.currentTarget.value }))
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setFilters((current) => ({ ...current, work_mode: value }));
+                }}
                 value={filters.work_mode}
               >
                 <option value="">Any</option>
@@ -216,9 +220,10 @@ export function JobsPage() {
               Industry
               <input
                 className="linkedin-input"
-                onChange={(event) =>
-                  setFilters((current) => ({ ...current, industry: event.currentTarget.value }))
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setFilters((current) => ({ ...current, industry: value }));
+                }}
                 placeholder="Technology"
                 value={filters.industry}
               />
@@ -330,7 +335,7 @@ export function JobsPage() {
                 Cover letter
                 <textarea
                   className="linkedin-textarea"
-                  onChange={(event) => setCoverLetter(event.currentTarget.value)}
+                  onChange={(event) => setCoverLetter(event.target.value)}
                   rows={6}
                   value={coverLetter}
                 />
