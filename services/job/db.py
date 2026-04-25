@@ -10,12 +10,19 @@ from typing import Any, Dict, List, Optional
 
 import mysql.connector
 from mysql.connector import IntegrityError
+from mysql.connector import pooling
 from passlib.context import CryptContext
 from pymongo import MongoClient
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+_pool = pooling.MySQLConnectionPool(
+    pool_name="job_service_pool",
+    pool_size=30,
+    pool_reset_session=True,
+    **MYSQL_CONFIG,
+)
 
 _mongo_client: Optional[MongoClient] = None
 
@@ -27,8 +34,12 @@ def _get_mongo_db():
     return _mongo_client[MONGO_DB]
 
 
+def _get_conn():
+    return _pool.get_connection()
+
+
 def get_connection():
-    return mysql.connector.connect(**MYSQL_CONFIG)
+    return _get_conn()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
@@ -425,6 +436,27 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
         }
     )
     return True
+
+
+def log_event(
+    event_type: str,
+    actor_id: str,
+    entity: dict,
+    payload: dict,
+    trace_id: Optional[str] = None,
+) -> None:
+    """Insert a benchmark-compatible event document into MongoDB."""
+    mongo_db = _get_mongo_db()
+    mongo_db.events.insert_one(
+        {
+            "event_type": event_type,
+            "actor": {"actor_id": actor_id},
+            "entity": entity,
+            "payload": payload,
+            "trace_id": trace_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 
 from services.application import db
 from shared.events.event_types import EntityType, EventType
+from shared.redis.cache import cache_get, cache_set
 
 from services.application.models import (
     AddApplicationNoteRequest,
@@ -49,12 +50,23 @@ def _get_producer():
     return _producer
 
 
+def _redis_enabled() -> bool:
+    return os.getenv("REDIS_ENABLED", "true").lower() == "true"
+
+
 @router.post(
     "/applications/submit",
     response_model=SubmitApplicationResponse,
     status_code=201,
 )
 def submit_application(req: SubmitApplicationRequest):
+    idem_key = req.idempotency_key or ""
+    cache_key = f"application:submit:{idem_key}" if idem_key else ""
+    if _redis_enabled() and cache_key:
+        cached = cache_get(cache_key)
+        if isinstance(cached, dict) and "application_id" in cached and "status" in cached:
+            return cached
+
     try:
         application = db.submit_application(req.model_dump())
     except ValueError as e:
@@ -91,10 +103,13 @@ def submit_application(req: SubmitApplicationRequest):
             },
         )
 
-    return {
+    response = {
         "application_id": application["application_id"],
         "status": application["status"],
     }
+    if _redis_enabled() and cache_key:
+        cache_set(cache_key, response, ttl=300)
+    return response
 
 
 @router.post("/applications/get", response_model=ApplicationResponse)

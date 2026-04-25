@@ -20,7 +20,8 @@ cd "$BENCH_DIR"
 HOST="${HOST:-localhost}"
 PORT="${PORT:-8000}"     # nginx gateway
 THREADS="${THREADS:-100}"
-DURATION="${DURATION:-60}"
+RAMPUP="${RAMPUP:-30}"
+DURATION="${DURATION:-120}"
 
 CONFIGS=("B" "BS" "BSK" "BSKO")
 
@@ -66,22 +67,16 @@ apply_config() {
   local scenario="$2"   # a or b
 
   case "$cfg" in
-    B)    REDIS=off; KAFKA=off; SCALE=1 ;;
-    BS)   REDIS=on;  KAFKA=off; SCALE=1 ;;
-    BSK)  REDIS=on;  KAFKA=on;  SCALE=1 ;;
-    BSKO) REDIS=on;  KAFKA=on;  SCALE=3 ;;
+    B)    REDIS_ENABLED="false"; KAFKA_ENABLED="false"; SCALE=1 ;;
+    BS)   REDIS_ENABLED="true";  KAFKA_ENABLED="false"; SCALE=1 ;;
+    BSK)  REDIS_ENABLED="true";  KAFKA_ENABLED="true";  SCALE=1 ;;
+    BSKO) REDIS_ENABLED="true";  KAFKA_ENABLED="true";  SCALE=3 ;;
   esac
 
-  log "Applying config $cfg (scenario $scenario) — redis=$REDIS kafka=$KAFKA scale=$SCALE"
-
-  # Redis
-  if [[ "$REDIS" == "on" ]]; then
-    docker compose up -d redis >/dev/null
-    sleep 2
-    flush_redis
-  else
-    docker compose stop redis >/dev/null
-  fi
+  log "Applying config $cfg (scenario $scenario) — redis_enabled=$REDIS_ENABLED kafka_enabled=$KAFKA_ENABLED scale=$SCALE"
+  docker compose up -d redis >/dev/null
+  sleep 2
+  flush_redis
 
   local target_svc probe_path probe_body
   if [[ "$scenario" == "a" ]]; then
@@ -100,8 +95,8 @@ apply_config() {
   docker compose stop "$target_svc" >/dev/null 2>&1 || true
   docker compose rm -f "$target_svc" >/dev/null 2>&1 || true
 
-  KAFKA_ENABLED="$KAFKA" docker compose up -d --scale "${target_svc}=${SCALE}" \
-    --no-deps "$target_svc" >/dev/null
+  KAFKA_ENABLED="$KAFKA_ENABLED" REDIS_ENABLED="$REDIS_ENABLED" \
+    docker compose up -d --scale "${target_svc}=${SCALE}" --no-deps "$target_svc" >/dev/null
 
   # Nginx caches upstream IPs at startup; recreated services get new IPs.
   # Restart gateway so it re-resolves the upstream DNS.
@@ -126,7 +121,7 @@ run_scenario() {
 
   log "Running scenario $scenario / $cfg"
   jmeter -n -t "$plan" -l "$out_jtl" -e -o "$out_report" \
-    -Jhost="$HOST" -Jport="$PORT" -Jthreads="$THREADS" -Jduration="$DURATION"
+    -Jhost="$HOST" -Jport="$PORT" -Jthreads="$THREADS" -Jrampup="$RAMPUP" -Jduration="$DURATION"
 }
 
 main() {

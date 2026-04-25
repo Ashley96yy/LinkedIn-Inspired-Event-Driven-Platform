@@ -8,6 +8,7 @@ networks:
 services:
   mysql:
     image: mysql:8.4
+    command: --max_connections=500
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: linkedin_distributed_systems
