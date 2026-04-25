@@ -64,7 +64,11 @@ def submit_application(req: SubmitApplicationRequest):
     cache_key = f"application:submit:{idem_key}" if idem_key else ""
     if _redis_enabled() and cache_key:
         cached = cache_get(cache_key)
-        if isinstance(cached, dict) and "application_id" in cached and "status" in cached:
+        if (
+            isinstance(cached, dict)
+            and "application_id" in cached
+            and "status" in cached
+        ):
             return cached
 
     try:

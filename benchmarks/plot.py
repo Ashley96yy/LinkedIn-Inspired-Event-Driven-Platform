@@ -23,9 +23,9 @@ def load_stats(scenario: str, config: str):
         data = json.load(f)
     total = data["Total"]
     return {
-        "throughput": total["throughput"],            # req/s
-        "mean_latency": total["meanResTime"],         # ms
-        "p95_latency": total["pct2ResTime"],          # ms (95th percentile)
+        "throughput": total["throughput"],  # req/s
+        "mean_latency": total["meanResTime"],  # ms
+        "p95_latency": total["pct2ResTime"],  # ms (95th percentile)
         "error_pct": total["errorPct"],
     }
 
@@ -78,7 +78,9 @@ def main():
         )
 
         print(f"\n{scen_title}")
-        print(f"{'Config':<10}{'Throughput':>14}{'Avg (ms)':>12}{'p95 (ms)':>12}{'Err %':>10}")
+        print(
+            f"{'Config':<10}{'Throughput':>14}{'Avg (ms)':>12}{'p95 (ms)':>12}{'Err %':>10}"
+        )
         for c in CONFIGS:
             s = stats[c]
             print(
