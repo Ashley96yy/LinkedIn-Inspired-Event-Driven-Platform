@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Edit2, MapPin } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Edit2, MapPin, Trash2 } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { PieChart } from "../components/Charts";
 import { Feedback } from "../components/Feedback";
@@ -16,12 +17,31 @@ function describeError(error: unknown): string {
 }
 
 export function ProfilePage() {
-  const { session, refreshMemberProfile } = useAuth();
+  const { session, refreshMemberProfile, logout } = useAuth();
+  const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<MemberDashboard | null>(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const deleteAccount = async () => {
+    if (!session) return;
+    const confirmed = window.confirm(
+      "Are you sure you want to permanently delete your account? This cannot be undone.",
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteMember(session.id, session.token);
+      logout();
+      navigate("/login");
+    } catch (err) {
+      setError(describeError(err));
+      setBusy(false);
+    }
+  };
 
   const profile = session?.profile ?? null;
   const displayName = profile ? memberDisplayName(profile) : (session?.displayName ?? "");
@@ -70,14 +90,25 @@ export function ProfilePage() {
             <div className="rounded-full border-4 border-white">
               <MemberAvatar name={displayName} profile={profile} size="lg" />
             </div>
-            <button
-              className="linkedin-secondary min-h-9 px-4 text-sm"
-              onClick={() => setEditing(true)}
-              type="button"
-            >
-              <Edit2 className="h-4 w-4" />
-              Edit profile
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                className="linkedin-secondary min-h-9 px-4 text-sm"
+                onClick={() => setEditing(true)}
+                type="button"
+              >
+                <Edit2 className="h-4 w-4" />
+                Edit profile
+              </button>
+              <button
+                className="min-h-9 rounded-lg border border-red-300 bg-white px-3 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                disabled={busy}
+                onClick={() => void deleteAccount()}
+                title="Delete account"
+                type="button"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           <h1 className="text-2xl font-bold text-linkedin-text">{displayName}</h1>
           {profile?.headline ? (
@@ -211,6 +242,48 @@ interface EditProfileModalProps {
   onClose: () => void;
 }
 
+type ExperienceEntry = {
+  company: string;
+  title: string;
+  start_date: string;
+  start_month: string;
+  start_year: string;
+  end_date: string;
+  end_month: string;
+  end_year: string;
+  description: string;
+  currently_working_here: boolean;
+};
+
+type EducationEntry = {
+  school: string;
+  degree: string;
+  field_of_study: string;
+  start_year: string;
+  end_year: string;
+};
+
+const MONTH_OPTIONS = [
+  { value: "01", label: "January" },
+  { value: "02", label: "February" },
+  { value: "03", label: "March" },
+  { value: "04", label: "April" },
+  { value: "05", label: "May" },
+  { value: "06", label: "June" },
+  { value: "07", label: "July" },
+  { value: "08", label: "August" },
+  { value: "09", label: "September" },
+  { value: "10", label: "October" },
+  { value: "11", label: "November" },
+  { value: "12", label: "December" },
+];
+
+const MIN_YEAR = 1950;
+const MAX_YEAR = new Date().getFullYear() + 5;
+const YEAR_OPTIONS = Array.from({ length: MAX_YEAR - MIN_YEAR + 1 }, (_, i) =>
+  String(MAX_YEAR - i),
+);
+
 function locationDisplayValue(location: string | null | undefined): string {
   if (!location) return "";
   try {
@@ -221,6 +294,37 @@ function locationDisplayValue(location: string | null | undefined): string {
   }
 }
 
+function monthInputValue(value: unknown): string {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+
+  const monthMatch = text.match(/^(\d{4})-(\d{2})(?:-\d{2}.*)?$/);
+  if (monthMatch) return `${monthMatch[1]}-${monthMatch[2]}`;
+
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) return "";
+
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+function monthYearParts(value: unknown): { month: string; year: string } {
+  const normalized = monthInputValue(value);
+  if (!normalized) return { month: "", year: "" };
+  const [year, month] = normalized.split("-");
+  return { month: month ?? "", year: year ?? "" };
+}
+
+function monthYearValue(year: string, month: string): string {
+  return year && month ? `${year}-${month}` : "";
+}
+
+function yearInputValue(value: unknown): string {
+  const match = String(value ?? "").match(/\b(?:19|20|21)\d{2}\b/);
+  return match?.[0] ?? "";
+}
+
 function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalProps) {
   const [firstName, setFirstName] = useState(profile?.first_name ?? "");
   const [lastName, setLastName] = useState(profile?.last_name ?? "");
@@ -228,6 +332,121 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
   const [about, setAbout] = useState(profile?.about ?? "");
   const [location, setLocation] = useState(locationDisplayValue(profile?.location));
   const [skillsInput, setSkillsInput] = useState((profile?.skills ?? []).join(", "));
+  const [phone, setPhone] = useState(profile?.phone ?? "");
+  const [photoUrl, setPhotoUrl] = useState(profile?.profile_photo_url ?? "");
+  const [experience, setExperience] = useState<ExperienceEntry[]>(() =>
+    (profile?.experience ?? []).map((e) => {
+      const entry = e as Record<string, unknown>;
+      const rawEndDate = String(entry.end_date ?? "").trim();
+      const start = monthYearParts(entry.start_date);
+      const end = monthYearParts(entry.end_date);
+      return {
+        company: String(entry.company ?? ""),
+        title: String(entry.title ?? ""),
+        start_date: monthYearValue(start.year, start.month),
+        start_month: start.month,
+        start_year: start.year,
+        end_date: monthYearValue(end.year, end.month),
+        end_month: end.month,
+        end_year: end.year,
+        description: String(entry.description ?? ""),
+        currently_working_here: rawEndDate === "" || rawEndDate.toLowerCase() === "present",
+      };
+    }),
+  );
+  const [education, setEducation] = useState<EducationEntry[]>(() =>
+    (profile?.education ?? []).map((e) => ({
+      school: String((e as Record<string, unknown>).school ?? ""),
+      degree: String((e as Record<string, unknown>).degree ?? ""),
+      field_of_study: String((e as Record<string, unknown>).field_of_study ?? ""),
+      start_year: yearInputValue((e as Record<string, unknown>).start_year),
+      end_year: yearInputValue((e as Record<string, unknown>).end_year),
+    })),
+  );
+
+  const addExp = () =>
+    setExperience((prev) => [
+      ...prev,
+      {
+        company: "",
+        title: "",
+        start_date: "",
+        start_month: "",
+        start_year: "",
+        end_date: "",
+        end_month: "",
+        end_year: "",
+        description: "",
+        currently_working_here: false,
+      },
+    ]);
+  const removeExp = (i: number) =>
+    setExperience((prev) => prev.filter((_, idx) => idx !== i));
+  const updateExp = (
+    i: number,
+    field: "company" | "title" | "description",
+    value: string,
+  ) =>
+    setExperience((prev) =>
+      prev.map((entry, idx) => (idx === i ? { ...entry, [field]: value } : entry)),
+    );
+  const updateExpDate = (
+    i: number,
+    field: "start_date" | "end_date",
+    part: "month" | "year",
+    value: string,
+  ) =>
+    setExperience((prev) =>
+      prev.map((entry, idx) => {
+        if (idx !== i) return entry;
+
+        if (field === "start_date") {
+          const startMonth = part === "month" ? value : entry.start_month;
+          const startYear = part === "year" ? value : entry.start_year;
+          return {
+            ...entry,
+            start_month: startMonth,
+            start_year: startYear,
+            start_date: monthYearValue(startYear, startMonth),
+          };
+        }
+
+        const endMonth = part === "month" ? value : entry.end_month;
+        const endYear = part === "year" ? value : entry.end_year;
+        return {
+          ...entry,
+          end_month: endMonth,
+          end_year: endYear,
+          end_date: monthYearValue(endYear, endMonth),
+        };
+      }),
+    );
+  const toggleCurrentExp = (i: number, checked: boolean) =>
+    setExperience((prev) =>
+      prev.map((entry, idx) =>
+        idx === i
+          ? {
+              ...entry,
+              currently_working_here: checked,
+              end_date: checked ? "" : entry.end_date,
+              end_month: checked ? "" : entry.end_month,
+              end_year: checked ? "" : entry.end_year,
+            }
+          : entry,
+      ),
+    );
+
+  const addEdu = () =>
+    setEducation((prev) => [
+      ...prev,
+      { school: "", degree: "", field_of_study: "", start_year: "", end_year: "" },
+    ]);
+  const removeEdu = (i: number) =>
+    setEducation((prev) => prev.filter((_, idx) => idx !== i));
+  const updateEdu = (i: number, field: keyof EducationEntry, value: string) =>
+    setEducation((prev) =>
+      prev.map((entry, idx) => (idx === i ? { ...entry, [field]: value } : entry)),
+    );
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -235,6 +454,13 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+    const experiencePayload = experience.map(({ currently_working_here, ...entry }) => ({
+      company: entry.company,
+      title: entry.title,
+      start_date: monthYearValue(entry.start_year, entry.start_month),
+      end_date: currently_working_here ? "" : monthYearValue(entry.end_year, entry.end_month),
+      description: entry.description,
+    }));
     onSave({
       first_name: firstName.trim() || undefined,
       last_name: lastName.trim() || undefined,
@@ -242,6 +468,10 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
       about: about.trim() || undefined,
       location: location.trim() || undefined,
       skills,
+      phone: phone.trim() || undefined,
+      profile_photo_url: photoUrl.trim() || undefined,
+      experience: experiencePayload.length > 0 ? experiencePayload : undefined,
+      education: education.length > 0 ? education : undefined,
     });
   };
 
@@ -256,6 +486,7 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
       >
         <h2 className="mb-5 text-xl font-bold text-linkedin-text">Edit profile</h2>
         <form className="grid gap-4" onSubmit={handleSubmit}>
+          {/* Basic info */}
           <div className="grid grid-cols-2 gap-4">
             <label className="linkedin-label">
               First name
@@ -277,6 +508,16 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
             </label>
           </div>
           <label className="linkedin-label">
+            Phone
+            <input
+              className="linkedin-input"
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="e.g. +1 555 123 4567"
+              type="tel"
+              value={phone}
+            />
+          </label>
+          <label className="linkedin-label">
             Headline
             <input
               className="linkedin-input"
@@ -291,7 +532,7 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
               className="linkedin-textarea"
               onChange={(e) => setAbout(e.target.value)}
               placeholder="Tell your professional story..."
-              rows={4}
+              rows={3}
               value={about}
             />
           </label>
@@ -313,6 +554,247 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
               value={skillsInput}
             />
           </label>
+          <label className="linkedin-label">
+            Profile Photo URL
+            <input
+              className="linkedin-input"
+              onChange={(e) => setPhotoUrl(e.target.value)}
+              placeholder="https://example.com/photo.jpg"
+              type="url"
+              value={photoUrl}
+            />
+          </label>
+
+          {/* Experience */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-bold text-linkedin-text">Experience</span>
+              <button
+                className="linkedin-ghost min-h-7 px-3 text-xs"
+                onClick={addExp}
+                type="button"
+              >
+                + Add
+              </button>
+            </div>
+            <div className="grid gap-3">
+              {experience.map((exp, i) => (
+                <div
+                  className="grid gap-2 rounded-lg border border-linkedin-border p-3"
+                  key={i}
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="linkedin-label">
+                      Title
+                      <input
+                        className="linkedin-input"
+                        onChange={(e) => updateExp(i, "title", e.target.value)}
+                        placeholder="Software Engineer"
+                        value={exp.title}
+                      />
+                    </label>
+                    <label className="linkedin-label">
+                      Company
+                      <input
+                        className="linkedin-input"
+                        onChange={(e) => updateExp(i, "company", e.target.value)}
+                        placeholder="Acme Corp"
+                        value={exp.company}
+                      />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="linkedin-label">
+                      Start date
+                      <span className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] gap-2">
+                        <select
+                          className="linkedin-input"
+                          onChange={(e) =>
+                            updateExpDate(i, "start_date", "month", e.target.value)
+                          }
+                          value={exp.start_month}
+                        >
+                          <option value="">Month</option>
+                          {MONTH_OPTIONS.map((month) => (
+                            <option key={month.value} value={month.value}>
+                              {month.label}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="linkedin-input"
+                          onChange={(e) =>
+                            updateExpDate(i, "start_date", "year", e.target.value)
+                          }
+                          value={exp.start_year}
+                        >
+                          <option value="">Year</option>
+                          {YEAR_OPTIONS.map((year) => (
+                            <option key={year} value={year}>
+                              {year}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
+                    </label>
+                    <label className="linkedin-label">
+                      End date
+                      <span className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] gap-2">
+                        <select
+                          className="linkedin-input"
+                          disabled={exp.currently_working_here}
+                          onChange={(e) =>
+                            updateExpDate(i, "end_date", "month", e.target.value)
+                          }
+                          value={exp.end_month}
+                        >
+                          <option value="">Month</option>
+                          {MONTH_OPTIONS.map((month) => (
+                            <option key={month.value} value={month.value}>
+                              {month.label}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="linkedin-input"
+                          disabled={exp.currently_working_here}
+                          onChange={(e) =>
+                            updateExpDate(i, "end_date", "year", e.target.value)
+                          }
+                          value={exp.end_year}
+                        >
+                          <option value="">Year</option>
+                          {YEAR_OPTIONS.map((year) => (
+                            <option key={year} value={year}>
+                              {year}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
+                    </label>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm font-semibold text-linkedin-muted">
+                    <input
+                      checked={exp.currently_working_here}
+                      className="h-4 w-4 accent-linkedin-blue"
+                      onChange={(e) => toggleCurrentExp(i, e.target.checked)}
+                      type="checkbox"
+                    />
+                    Currently working here
+                  </label>
+                  <label className="linkedin-label">
+                    Description
+                    <textarea
+                      className="linkedin-textarea"
+                      onChange={(e) => updateExp(i, "description", e.target.value)}
+                      placeholder="What did you accomplish?"
+                      rows={2}
+                      value={exp.description}
+                    />
+                  </label>
+                  <button
+                    className="ml-auto text-xs font-semibold text-red-500 hover:underline"
+                    onClick={() => removeExp(i)}
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Education */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-bold text-linkedin-text">Education</span>
+              <button
+                className="linkedin-ghost min-h-7 px-3 text-xs"
+                onClick={addEdu}
+                type="button"
+              >
+                + Add
+              </button>
+            </div>
+            <div className="grid gap-3">
+              {education.map((edu, i) => (
+                <div
+                  className="grid gap-2 rounded-lg border border-linkedin-border p-3"
+                  key={i}
+                >
+                  <label className="linkedin-label">
+                    School
+                    <input
+                      className="linkedin-input"
+                      onChange={(e) => updateEdu(i, "school", e.target.value)}
+                      placeholder="University of..."
+                      value={edu.school}
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="linkedin-label">
+                      Degree
+                      <input
+                        className="linkedin-input"
+                        onChange={(e) => updateEdu(i, "degree", e.target.value)}
+                        placeholder="B.S."
+                        value={edu.degree}
+                      />
+                    </label>
+                    <label className="linkedin-label">
+                      Field of study
+                      <input
+                        className="linkedin-input"
+                        onChange={(e) => updateEdu(i, "field_of_study", e.target.value)}
+                        placeholder="Computer Science"
+                        value={edu.field_of_study}
+                      />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="linkedin-label">
+                      Start year
+                      <select
+                        className="linkedin-input"
+                        onChange={(e) => updateEdu(i, "start_year", e.target.value)}
+                        value={edu.start_year}
+                      >
+                        <option value="">Year</option>
+                        {YEAR_OPTIONS.map((year) => (
+                          <option key={year} value={year}>
+                            {year}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="linkedin-label">
+                      End year
+                      <select
+                        className="linkedin-input"
+                        onChange={(e) => updateEdu(i, "end_year", e.target.value)}
+                        value={edu.end_year}
+                      >
+                        <option value="">Year</option>
+                        {YEAR_OPTIONS.map((year) => (
+                          <option key={year} value={year}>
+                            {year}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <button
+                    className="ml-auto text-xs font-semibold text-red-500 hover:underline"
+                    onClick={() => removeEdu(i)}
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="mt-2 flex justify-end gap-3">
             <button className="linkedin-ghost" onClick={onClose} type="button">
               Cancel

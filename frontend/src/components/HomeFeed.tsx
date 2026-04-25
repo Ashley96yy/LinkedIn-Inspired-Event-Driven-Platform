@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Briefcase, MapPin, MessageSquare, UserPlus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { MemberAvatar } from "./MemberAvatar";
@@ -16,11 +16,14 @@ import {
 export function HomeFeed() {
   const { session, logout } = useAuth();
   const profile = session?.profile ?? null;
+  const logoutRef = useRef(logout);
+  logoutRef.current = logout;
 
-  if (!session) {
-    logout();
-    return null;
-  }
+  useEffect(() => {
+    if (!session) logoutRef.current();
+  }, [session]);
+
+  if (!session) return null;
 
   return (
     <div className="min-h-screen bg-[#f4f2ee] py-6">
@@ -205,7 +208,10 @@ function JobRecommendations({ session }: { session: Session }) {
               </div>
             </div>
             <div className="mt-3 flex gap-2">
-              <Link className="linkedin-secondary min-h-8 px-3 text-xs" to="/jobs">
+              <Link
+                className="linkedin-secondary min-h-8 px-3 text-xs"
+                to={`/jobs?job=${job.job_id}`}
+              >
                 View job
               </Link>
               <button

@@ -7,10 +7,16 @@ import {
 } from "./components/Layout";
 import { AuthProvider } from "./context/AuthContext";
 import { ApplicationsPage } from "./pages/ApplicationsPage";
-import { LoginPage, RecruiterLoginPage, SignupPage } from "./pages/AuthPages";
+import { AiTaskPage } from "./pages/AiTaskPage";
+import {
+  LoginPage,
+  RecruiterLoginPage,
+  RecruiterSignupPage,
+  SignupPage,
+} from "./pages/AuthPages";
 import { JobsPage } from "./pages/JobsPage";
 import { LandingPage } from "./pages/LandingPage";
-import { HomeFeed } from "./components/HomeFeed";
+import { MemberHomePage } from "./pages/MemberHomePage";
 import { MessagesPage } from "./pages/MessagesPage";
 import { NetworkPage } from "./pages/NetworkPage";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -40,12 +46,13 @@ export default function App() {
               <Route path="login" element={<LoginPage />} />
               <Route path="signup" element={<SignupPage />} />
               <Route path="recruiter/login" element={<RecruiterLoginPage />} />
+              <Route path="recruiter/signup" element={<RecruiterSignupPage />} />
             </Route>
           </Route>
 
           <Route element={<ProtectedRoute roles={["member"]} />}>
             <Route element={<AppLayout />}>
-              <Route path="home" element={<HomeFeed />} />
+              <Route path="home" element={<MemberHomePage />} />
               <Route path="jobs" element={<JobsPage />} />
               <Route path="applications" element={<ApplicationsPage />} />
               <Route path="messages" element={<MessagesPage />} />
@@ -57,7 +64,8 @@ export default function App() {
           <Route element={<ProtectedRoute roles={["recruiter"]} />}>
             <Route element={<AppLayout />}>
               <Route path="recruiter/dashboard" element={<RecruiterDashboardPage />} />
-              <Route path="recruiter/jobs" element={<RecruiterDashboardPage />} />
+              <Route path="recruiter/jobs" element={<Navigate replace to="/recruiter/dashboard" />} />
+              <Route path="recruiter/ai/:taskId" element={<AiTaskPage />} />
             </Route>
           </Route>
 

@@ -6,7 +6,7 @@ import { MemberAvatar } from "../components/MemberAvatar";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, api } from "../services/api";
 import type { Connection, ConnectionRequest, MemberProfile } from "../types/platform";
-import { formatDate, memberDisplayName } from "../utils/formatting";
+import { formatDate, memberDisplayName, shortId } from "../utils/formatting";
 
 function describeError(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -20,9 +20,11 @@ export function NetworkPage() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [searchResults, setSearchResults] = useState<MemberProfile[]>([]);
   const [keyword, setKeyword] = useState("");
+  const [memberProfiles, setMemberProfiles] = useState<Record<string, MemberProfile>>({});
   const [connecting, setConnecting] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [searchBusy, setSearchBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadRequests = useCallback(async () => {
@@ -39,16 +41,52 @@ export function NetworkPage() {
     }
   }, [session]);
 
+  const resolveProfiles = useCallback(
+    async (ids: string[]) => {
+      if (!session) return;
+      const missing = Array.from(new Set(ids)).filter((id) => id && !memberProfiles[id]);
+      if (missing.length === 0) return;
+      const loaded = await Promise.allSettled(
+        missing.map((id) => api.getMember(id, session.token)),
+      );
+      const next: Record<string, MemberProfile> = {};
+      loaded.forEach((result) => {
+        if (result.status === "fulfilled") next[result.value.member_id] = result.value;
+      });
+      setMemberProfiles((prev) => ({ ...prev, ...next }));
+    },
+    [session, memberProfiles],
+  );
+
+  const displayMember = useCallback(
+    (memberId: string) =>
+      memberProfiles[memberId] ? memberDisplayName(memberProfiles[memberId]) : shortId(memberId),
+    [memberProfiles],
+  );
+
   useEffect(() => {
     void loadRequests();
   }, [loadRequests]);
 
+  useEffect(() => {
+    const ids = [
+      ...requests.map((r) => r.requester_id),
+      ...connections.flatMap((c) => [c.member_a_id, c.member_b_id]),
+    ];
+    void resolveProfiles(ids);
+  // resolveProfiles intentionally omitted to avoid re-resolving on every profile load
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requests, connections]);
+
   const respond = async (requestId: string, status: "accepted" | "rejected") => {
     if (!session) return;
     setBusy(true);
+    setMessage(null);
+    setError(null);
     try {
       await api.updateConnectionRequest(session.id, requestId, status);
       await loadRequests();
+      setMessage(status === "accepted" ? "Connection request accepted." : "Connection request ignored.");
     } catch (err) {
       setError(describeError(err));
     } finally {
@@ -76,11 +114,17 @@ export function NetworkPage() {
 
   const connect = async (memberId: string) => {
     if (!session) return;
+    setMessage(null);
+    setError(null);
     setConnecting((prev) => ({ ...prev, [memberId]: true }));
     try {
       await api.createConnectionRequest(session.id, memberId);
+      await loadRequests();
+      setSearchResults((current) => current.filter((member) => member.member_id !== memberId));
+      setMessage("Connection request sent.");
     } catch (err) {
       setError(describeError(err));
+    } finally {
       setConnecting((prev) => {
         const next = { ...prev };
         delete next[memberId];
@@ -103,6 +147,7 @@ export function NetworkPage() {
         </div>
       </section>
 
+      <Feedback message={message} />
       <Feedback message={error} tone="error" />
 
       {/* Pending invitations */}
@@ -126,7 +171,7 @@ export function NetworkPage() {
               >
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-linkedin-text">
-                    {req.requester_id}
+                    {displayMember(req.requester_id)}
                   </p>
                   {req.message ? (
                     <p className="mt-1 text-xs italic text-linkedin-muted">
@@ -185,7 +230,7 @@ export function NetworkPage() {
                   className="flex items-center justify-between gap-3 rounded-lg border border-linkedin-border px-4 py-3"
                   key={conn.connection_id}
                 >
-                  <p className="text-sm font-semibold text-linkedin-text">{otherId}</p>
+                  <p className="text-sm font-semibold text-linkedin-text">{displayMember(otherId)}</p>
                   <p className="text-xs text-linkedin-muted">
                     Connected {formatDate(conn.created_at)}
                   </p>

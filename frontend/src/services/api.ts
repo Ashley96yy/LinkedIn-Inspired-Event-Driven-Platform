@@ -102,7 +102,20 @@ function friendlyError(payload: unknown, status: number, fallback: string): stri
   if ((status === 400 || status === 409) && lower.includes("closed job")) {
     return "This job is closed and is no longer accepting applications.";
   }
-  if (status === 401 || status === 403) {
+  if (
+    status === 401 &&
+    (lower.includes("invalid") ||
+      lower.includes("incorrect") ||
+      lower.includes("email") ||
+      lower.includes("password") ||
+      lower.includes("credentials"))
+  ) {
+    return "The email or password you entered is incorrect.";
+  }
+  if (status === 401) {
+    return "Please sign in to continue.";
+  }
+  if (status === 403) {
     return "Your session is not authorized for that action.";
   }
 
@@ -233,6 +246,24 @@ export const api = {
       token_type: string;
       recruiter_id: string;
     }>("job", "/recruiters/login", { email, password });
+  },
+
+  createRecruiter(payload: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    password: string;
+    company_name: string;
+    phone?: string;
+    company_website?: string;
+    company_industry?: string;
+    company_size?: string;
+  }) {
+    return post<{
+      access_token: string;
+      token_type: string;
+      recruiter_id: string;
+    }>("job", "/recruiters/create", payload);
   },
 
   getMember(memberId: string, token?: string) {
@@ -459,16 +490,30 @@ export const api = {
     );
   },
 
+  deleteMember(memberId: string, token: string) {
+    return post<{ message: string; member_id: string }>(
+      "profile",
+      "/members/delete",
+      { member_id: memberId },
+      { token },
+    );
+  },
+
   updateMember(
     memberId: string,
     payload: Partial<{
       first_name: string;
       last_name: string;
+      email: string;
       headline: string;
       about: string;
       location: string;
       skills: string[];
       phone: string;
+      experience: Array<Record<string, unknown>>;
+      education: Array<Record<string, unknown>>;
+      profile_photo_url: string;
+      resume_text: string;
     }>,
     token: string,
   ) {
@@ -522,29 +567,6 @@ export const api = {
     );
   },
 
-  eventsIngest(
-    payload: {
-      event_type: string;
-      actor_id?: string;
-      entity_type?: string;
-      entity_id?: string;
-      topic?: string;
-      payload?: Record<string, unknown>;
-      idempotency_key?: string;
-    },
-    token?: string,
-  ) {
-    const actorId = payload.actor_id ?? currentSessionMemberId;
-    if (!actorId) {
-      throw new ApiError("Cannot ingest an event without the current member actor.", 0, payload);
-    }
-    return post<Record<string, unknown>>(
-      "profile",
-      "/events/ingest",
-      { ...payload, actor_id: actorId },
-      { token },
-    );
-  },
 };
 
 export function createIdempotencyKey(prefix: string): string {
@@ -558,7 +580,11 @@ export function aiProgressUrl(taskId: string): string {
   const configured = import.meta.env.VITE_AI_WS_BASE ?? bases.ai;
   const base = new URL(configured, window.location.origin);
   base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
-  base.pathname = `${base.pathname.replace(/\/$/, "")}/ai/ws/${taskId}`;
+  const normalizedPath = base.pathname.replace(/\/$/, "");
+  const wsBase = normalizedPath.endsWith("/ws")
+    ? normalizedPath
+    : `${normalizedPath}/ws`;
+  base.pathname = `${wsBase}/${taskId}`;
   base.search = "";
   return base.toString();
 }
