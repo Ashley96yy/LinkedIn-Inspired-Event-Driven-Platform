@@ -402,7 +402,7 @@ export const api = {
   },
 
   submitAiTask(jobId: string, recruiterId: string) {
-    return post<AiTaskSummary>("ai", "/ai/tasks/submit", {
+    return post<AiTaskSummary>("ai", "/tasks/submit", {
       job_id: jobId,
       recruiter_id: recruiterId,
       task_type: "candidate_shortlist_outreach",
@@ -414,11 +414,11 @@ export const api = {
   },
 
   aiStatus(taskId: string) {
-    return post<AiTaskStatus>("ai", "/ai/tasks/status", { task_id: taskId });
+    return post<AiTaskStatus>("ai", "/tasks/status", { task_id: taskId });
   },
 
   aiResult(taskId: string) {
-    return post<AiTaskResult>("ai", "/ai/tasks/result", { task_id: taskId });
+    return post<AiTaskResult>("ai", "/tasks/result", { task_id: taskId });
   },
 
   approveAiTask(
@@ -429,7 +429,7 @@ export const api = {
   ) {
     return post<{ task_id: string; status: string; approval_state: string }>(
       "ai",
-      "/ai/tasks/approve",
+      "/tasks/approve",
       {
         task_id: taskId,
         reviewer_id: reviewerId,
