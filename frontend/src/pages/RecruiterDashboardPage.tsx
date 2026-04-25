@@ -589,7 +589,7 @@ export function RecruiterDashboardPage() {
                     Outreach draft
                     <textarea
                       className="linkedin-textarea"
-                      onChange={(event) => setEditedOutreach(event.currentTarget.value)}
+                      onChange={(event) => setEditedOutreach(event.target.value)}
                       rows={7}
                       value={editedOutreach}
                     />
