@@ -87,32 +87,6 @@ def submit_application(
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
-    try:
-        _get_producer().produce_event(
-            topic="application.submitted",
-            event_type=EventType.APPLICATION_SUBMITTED,
-            actor_id=req.member_id,
-            entity_type=EntityType.APPLICATION,
-            entity_id=application["application_id"],
-            payload={
-                "job_id": req.job_id,
-                "member_id": req.member_id,
-                "resume_ref": req.resume_ref,
-                "resume_text": req.resume_text,
-                "status": application["status"],
-            },
-            idempotency_key=req.idempotency_key,
-        )
-    except Exception as e:
-        logger.error("Failed to publish application.submitted: %s", e)
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "KAFKA_PUBLISH_FAILED",
-                "message": str(e),
-            },
-        )
-
     response = {
         "application_id": application["application_id"],
         "status": application["status"],
@@ -174,31 +148,6 @@ def update_application_status(
         raise HTTPException(status_code=409, detail=str(e))
     if result is None:
         raise HTTPException(status_code=404, detail="Application not found")
-
-    try:
-        _get_producer().produce_event(
-            topic="application.status.updated",
-            event_type=EventType.APPLICATION_STATUS_UPDATED,
-            actor_id=req.updated_by,
-            entity_type=EntityType.APPLICATION,
-            entity_id=req.application_id,
-            payload={
-                "application_id": req.application_id,
-                "updated_by": req.updated_by,
-                "old_status": result["old_status"],
-                "new_status": result["new_status"],
-                "reason": req.reason,
-            },
-        )
-    except Exception as e:
-        logger.error("Failed to publish application.status.updated: %s", e)
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "KAFKA_PUBLISH_FAILED",
-                "message": str(e),
-            },
-        )
 
     return result
 

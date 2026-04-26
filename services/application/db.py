@@ -9,15 +9,25 @@ from datetime import datetime, timezone
 from typing import Optional
 
 import mysql.connector
-from mysql.connector import IntegrityError
+import mysql.connector
+from mysql.connector import IntegrityError, pooling
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
+from shared.kafka.outbox import save_outbox_event
+from shared.events.event_types import EventType, EntityType
 
 _mongo_client = None
 
 
+_pool = pooling.MySQLConnectionPool(
+    pool_name="application_service_pool",
+    pool_size=30,
+    pool_reset_session=True,
+    **MYSQL_CONFIG,
+)
+
 def get_connection():
-    return mysql.connector.connect(**MYSQL_CONFIG)
+    return _pool.get_connection()
 
 
 def _get_mongo_db():
@@ -89,6 +99,17 @@ def submit_application(data: dict) -> dict:
                 json.dumps(data.get("answers")) if data.get("answers") else None,
                 data.get("idempotency_key"),
             ),
+        )
+        save_outbox_event(
+            cursor=cursor,
+            aggregate_type=EntityType.APPLICATION,
+            aggregate_id=application_id,
+            event_type=EventType.APPLICATION_SUBMITTED,
+            payload={
+                "job_id": data["job_id"],
+                "member_id": data["member_id"],
+                "resume_ref": data.get("resume_ref"),
+            }
         )
         conn.commit()
     except IntegrityError as e:
@@ -211,6 +232,22 @@ def update_application_status(
             """,
             (status, application_id),
         )
+        
+        save_outbox_event(
+            cursor=cursor,
+            aggregate_type=EntityType.APPLICATION,
+            aggregate_id=application_id,
+            event_type=EventType.APPLICATION_STATUS_UPDATED,
+            payload={
+                "job_id": "resolved_by_consumer", 
+                "member_id": "resolved_by_consumer", 
+                "old_status": old_status,
+                "new_status": status,
+                "reason": reason,
+                "recruiter_id": updated_by,
+            }
+        )
+        
         conn.commit()
 
         if reason:

@@ -1,10 +1,8 @@
-version: "3.9"
-
+version: '3.9'
 networks:
   linkedin_net:
     name: linkedin_net
     driver: bridge
-
 services:
   mysql:
     image: mysql:8.4
@@ -13,63 +11,73 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
     ports:
-      - "3307:3306"
+    - 3307:3306
     volumes:
-      - mysql_data:/var/lib/mysql
-      - ./db/mysql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
-      - ./db/mysql/indexes.sql:/docker-entrypoint-initdb.d/02_indexes.sql
-      - ./db/mysql/alter_schema.sql:/docker-entrypoint-initdb.d/03_alter_schema.sql
+    - mysql_data:/var/lib/mysql
+    - ./db/mysql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+    - ./db/mysql/indexes.sql:/docker-entrypoint-initdb.d/02_indexes.sql
+    - ./db/mysql/alter_schema.sql:/docker-entrypoint-initdb.d/03_alter_schema.sql
     networks:
-      - linkedin_net
+    - linkedin_net
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      test:
+      - CMD
+      - mysqladmin
+      - ping
+      - -h
+      - 127.0.0.1
+      - -uroot
+      - -proot
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 30s
-
   mongodb:
     image: mongo:7.0
     ports:
-      - "27017:27017"
+    - 27017:27017
     volumes:
-      - mongo_data:/data/db
+    - mongo_data:/data/db
     networks:
-      - linkedin_net
+    - linkedin_net
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test:
+      - CMD
+      - mongosh
+      - --eval
+      - db.adminCommand('ping')
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 20s
-
   redis:
     image: redis:7.2-alpine
     ports:
-      - "6379:6379"
+    - 6379:6379
     networks:
-      - linkedin_net
+    - linkedin_net
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+      - CMD
+      - redis-cli
+      - ping
       interval: 10s
       timeout: 3s
       retries: 5
-
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.0
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
     networks:
-      - linkedin_net
-
+    - linkedin_net
   kafka:
     image: confluentinc/cp-kafka:7.6.0
     depends_on:
-      - zookeeper
+    - zookeeper
     ports:
-      - "9092:9092"
-      - "29092:29092"
+    - 9092:9092
+    - 29092:29092
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
@@ -78,38 +86,60 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
     networks:
-      - linkedin_net
+    - linkedin_net
     healthcheck:
-      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      test:
+      - CMD
+      - kafka-broker-api-versions
+      - --bootstrap-server
+      - localhost:9092
       interval: 15s
       timeout: 10s
       retries: 5
       start_period: 30s
-
   frontend:
     build:
       context: frontend/
       dockerfile: Dockerfile
     ports:
-      - "3000:80"
+    - 3000:80
     depends_on:
-      - gateway
+      gateway:
+        condition: service_healthy
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
   gateway:
     build:
       context: gateway/
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+    - 8000:8000
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8000/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      profile_service:
+        condition: service_healthy
+      job_service:
+        condition: service_healthy
+      application_service:
+        condition: service_healthy
+      message_connection_service:
+        condition: service_healthy
+      ai_service:
+        condition: service_healthy
   profile_service:
     build:
       context: .
@@ -129,9 +159,17 @@ services:
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8001/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
   job_service:
     build:
       context: .
@@ -151,9 +189,17 @@ services:
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8002/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
   application_service:
     build:
       context: .
@@ -174,9 +220,17 @@ services:
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8003/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
   message_connection_service:
     build:
       context: .
@@ -196,9 +250,17 @@ services:
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8004/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
   ai_service:
     build:
       context: .
@@ -218,9 +280,17 @@ services:
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8005/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
   application_worker:
     build:
       context: .
@@ -240,9 +310,17 @@ services:
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import sys; sys.exit(0)
+      interval: 30s
+      timeout: 10s
+      retries: 3
   ai_worker:
     build:
       context: .
@@ -262,9 +340,8 @@ services:
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
-      - linkedin_net
+    - linkedin_net
     restart: unless-stopped
-
 volumes:
-  mysql_data:
-  mongo_data:
+  mysql_data: null
+  mongo_data: null

@@ -9,11 +9,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import mysql.connector
-from mysql.connector import IntegrityError
+from mysql.connector import IntegrityError, pooling
 from passlib.context import CryptContext
 from pymongo import MongoClient
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
+from shared.kafka.outbox import save_outbox_event
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -28,8 +29,15 @@ def _get_mongo_db():
     return _mongo_client[MONGO_DB]
 
 
+_pool = pooling.MySQLConnectionPool(
+    pool_name="profile_service_pool",
+    pool_size=30,
+    pool_reset_session=True,
+    **MYSQL_CONFIG,
+)
+
 def get_connection():
-    return mysql.connector.connect(**MYSQL_CONFIG)
+    return _pool.get_connection()
 
 
 def _hash_password(password: str) -> str:
@@ -96,6 +104,18 @@ def create_member(data: dict) -> dict:
                 data.get("resume_text"),
             ),
         )
+        
+        save_outbox_event(
+            cursor=cursor,
+            aggregate_type="member",
+            aggregate_id=member_id,
+            event_type="profile.created",
+            payload={
+                "email": data["email"],
+                "first_name": data["first_name"],
+                "last_name": data["last_name"],
+            }
+        )
         conn.commit()
     except IntegrityError as e:
         conn.rollback()
@@ -158,6 +178,15 @@ def update_member(member_id: str, updates: dict) -> Optional[dict]:
         )
         if cursor.rowcount == 0:
             return None
+            
+        updated_fields = list(fields.keys())
+        save_outbox_event(
+            cursor=cursor,
+            aggregate_type="member",
+            aggregate_id=member_id,
+            event_type="profile.updated",
+            payload={"updated_fields": updated_fields}
+        )
         conn.commit()
     except IntegrityError as e:
         conn.rollback()
@@ -177,6 +206,14 @@ def delete_member(member_id: str) -> bool:
         cursor = conn.cursor()
         cursor.execute("DELETE FROM members WHERE member_id = %s", (member_id,))
         deleted = cursor.rowcount > 0
+        if deleted:
+            save_outbox_event(
+                cursor=cursor,
+                aggregate_type="member",
+                aggregate_id=member_id,
+                event_type="profile.deleted",
+                payload={}
+            )
         conn.commit()
         return deleted
     finally:

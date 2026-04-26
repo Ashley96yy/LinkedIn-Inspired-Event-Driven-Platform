@@ -13,17 +13,9 @@ from jose import JWTError, jwt
 _ENV = os.getenv("ENVIRONMENT", "development")
 
 
-def _get_jwt_secret_key() -> str:
-    key = os.getenv("JWT_SECRET_KEY")
-    if not key and _ENV == "production":
-        raise RuntimeError(
-            "JWT_SECRET_KEY environment variable must be set in production. "
-            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(64))"'
-        )
-    return key or "dev-secret-DO-NOT-USE-IN-PRODUCTION"
-
-
-JWT_SECRET_KEY = _get_jwt_secret_key()
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY environment variable must be set.")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
@@ -34,7 +26,7 @@ def create_access_token(data: dict) -> str:
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, JWT_SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def get_current_member(
@@ -49,7 +41,7 @@ def get_current_member(
     """
     token = credentials.credentials
     try:
-        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         member_id: str = payload.get("sub")
         if member_id is None:
             raise HTTPException(

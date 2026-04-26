@@ -20,19 +20,9 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
 
-# Shared secret — must match the Profile Service's JWT_SECRET_KEY so tokens
-# issued by either service are mutually accepted.
-def _get_jwt_secret_key() -> str:
-    key = os.getenv("JWT_SECRET_KEY")
-    if not key and _ENV == "production":
-        raise RuntimeError(
-            "JWT_SECRET_KEY must be set in production. "
-            'Generate: python -c "import secrets; print(secrets.token_urlsafe(64))"'
-        )
-    return key or "dev-secret-DO-NOT-USE-IN-PRODUCTION"
-
-
-JWT_SECRET_KEY = _get_jwt_secret_key()
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY environment variable must be set.")
 
 security = HTTPBearer()
 security_optional = HTTPBearer(auto_error=False)
@@ -43,7 +33,7 @@ def create_access_token(data: dict) -> str:
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode["exp"] = expire
-    return jwt.encode(to_encode, JWT_SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def _decode_token(token: str) -> Tuple[str, str]:
@@ -55,7 +45,7 @@ def _decode_token(token: str) -> Tuple[str, str]:
     Raises HTTPException 401 on failure.
     """
     try:
-        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         sub: Optional[str] = payload.get("sub")
         if not sub:
             raise HTTPException(
