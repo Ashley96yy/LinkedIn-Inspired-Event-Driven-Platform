@@ -27,9 +27,11 @@ app.add_middleware(
 
 app.include_router(router)
 
+
 @app.on_event("startup")
 def startup_event():
     start_outbox_sweeper_thread()
+
 
 @app.get("/health")
 def health_check():

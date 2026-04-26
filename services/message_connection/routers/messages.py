@@ -100,9 +100,9 @@ def get_member_threads(
     mongo_db: Database = Depends(get_mongo_db),
 ):
     threads_coll = mongo_db["threads"]
-    threads = list(threads_coll.find(
-        {"participant_ids": member_id}
-    ).sort("last_message_at", -1))
+    threads = list(
+        threads_coll.find({"participant_ids": member_id}).sort("last_message_at", -1)
+    )
     return [
         ThreadResponse(thread_id=str(t["_id"]), participant_ids=t["participant_ids"])
         for t in threads

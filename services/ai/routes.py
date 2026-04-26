@@ -16,7 +16,15 @@ from __future__ import annotations
 import logging
 import uuid
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, Depends, Query, status
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    Depends,
+    Query,
+    status,
+)
 
 from services.ai import db
 from services.ai.auth import get_current_recruiter, SECRET_KEY, ALGORITHM

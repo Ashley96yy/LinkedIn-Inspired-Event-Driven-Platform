@@ -12,7 +12,9 @@ from shared.kafka.producer import KafkaProducer
 logger = logging.getLogger(__name__)
 
 
-def save_outbox_event(cursor, aggregate_type: str, aggregate_id: str, event_type: str, payload: dict) -> None:
+def save_outbox_event(
+    cursor, aggregate_type: str, aggregate_id: str, event_type: str, payload: dict
+) -> None:
     """Save an event to the outbox table within the current database transaction."""
     event_id = str(uuid.uuid4())
     cursor.execute(
@@ -21,7 +23,7 @@ def save_outbox_event(cursor, aggregate_type: str, aggregate_id: str, event_type
             event_id, aggregate_type, aggregate_id, event_type, payload
         ) VALUES (%s, %s, %s, %s, %s)
         """,
-        (event_id, aggregate_type, aggregate_id, event_type, json.dumps(payload))
+        (event_id, aggregate_type, aggregate_id, event_type, json.dumps(payload)),
     )
 
 
@@ -46,16 +48,16 @@ def _sweep_outbox(producer: KafkaProducer):
                     payload = row["payload"]
             except (TypeError, json.JSONDecodeError):
                 payload = row["payload"]
-                
+
             # Fire event to Kafka
             producer.publish(row["event_type"], payload)
-            
+
             # Mark as published
             cursor.execute(
                 "UPDATE outbox_events SET published_at = CURRENT_TIMESTAMP WHERE event_id = %s",
-                (row["event_id"],)
+                (row["event_id"],),
             )
-        
+
         conn.commit()
     except Exception as e:
         logger.error(f"Error sweeping outbox: {e}")
@@ -78,6 +80,8 @@ def run_outbox_sweeper_loop(interval_seconds: int = 2):
 
 def start_outbox_sweeper_thread(interval_seconds: int = 2):
     """Start the outbox sweeper in a background daemon thread."""
-    thread = threading.Thread(target=run_outbox_sweeper_loop, args=(interval_seconds,), daemon=True)
+    thread = threading.Thread(
+        target=run_outbox_sweeper_loop, args=(interval_seconds,), daemon=True
+    )
     thread.start()
     return thread

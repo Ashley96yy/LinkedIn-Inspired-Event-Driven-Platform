@@ -7,7 +7,6 @@ Run with:
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.cors import CORSMiddleware
 
 from services.application.routes import router
 from shared.kafka.outbox import start_outbox_sweeper_thread
@@ -28,9 +27,11 @@ app.add_middleware(
 
 app.include_router(router)
 
+
 @app.on_event("startup")
 def startup_event():
     start_outbox_sweeper_thread()
+
 
 @app.get("/health")
 def health_check():

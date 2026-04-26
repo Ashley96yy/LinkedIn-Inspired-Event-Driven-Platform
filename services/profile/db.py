@@ -8,7 +8,6 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-import mysql.connector
 from mysql.connector import IntegrityError, pooling
 from passlib.context import CryptContext
 from pymongo import MongoClient
@@ -35,6 +34,7 @@ _pool = pooling.MySQLConnectionPool(
     pool_reset_session=True,
     **MYSQL_CONFIG,
 )
+
 
 def get_connection():
     return _pool.get_connection()
@@ -104,7 +104,7 @@ def create_member(data: dict) -> dict:
                 data.get("resume_text"),
             ),
         )
-        
+
         save_outbox_event(
             cursor=cursor,
             aggregate_type="member",
@@ -114,7 +114,7 @@ def create_member(data: dict) -> dict:
                 "email": data["email"],
                 "first_name": data["first_name"],
                 "last_name": data["last_name"],
-            }
+            },
         )
         conn.commit()
     except IntegrityError as e:
@@ -178,14 +178,14 @@ def update_member(member_id: str, updates: dict) -> Optional[dict]:
         )
         if cursor.rowcount == 0:
             return None
-            
+
         updated_fields = list(fields.keys())
         save_outbox_event(
             cursor=cursor,
             aggregate_type="member",
             aggregate_id=member_id,
             event_type="profile.updated",
-            payload={"updated_fields": updated_fields}
+            payload={"updated_fields": updated_fields},
         )
         conn.commit()
     except IntegrityError as e:
@@ -212,7 +212,7 @@ def delete_member(member_id: str) -> bool:
                 aggregate_type="member",
                 aggregate_id=member_id,
                 event_type="profile.deleted",
-                payload={}
+                payload={},
             )
         conn.commit()
         return deleted

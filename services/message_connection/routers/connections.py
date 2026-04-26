@@ -91,7 +91,7 @@ def create_connection_request(
                 now,
             ),
         )
-        
+
         save_outbox_event(
             cursor=cursor,
             aggregate_type=EntityType.CONNECTION,
@@ -101,9 +101,9 @@ def create_connection_request(
                 "requester_id": requester_id,
                 "receiver_id": request_data.receiver_id,
                 "note": request_data.message,
-            }
+            },
         )
-        
+
         mysql_conn.commit()
     except Exception as e:
         mysql_conn.rollback()
@@ -191,7 +191,7 @@ def update_connection_request(
             """,
                 (connection_id, member_a, member_b, now, now),
             )
-            
+
             save_outbox_event(
                 cursor=cursor,
                 aggregate_type=EntityType.CONNECTION,
@@ -201,7 +201,7 @@ def update_connection_request(
                     "requester_id": req["requester_id"],
                     "receiver_id": req["receiver_id"],
                     "accepted_at": now.isoformat() + "Z",
-                }
+                },
             )
 
         mysql_conn.commit()

@@ -10,6 +10,7 @@ if not SECRET_KEY:
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 security = HTTPBearer()
 
+
 def get_current_member(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> str:
@@ -28,6 +29,7 @@ def get_current_member(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
         )
+
 
 def get_current_recruiter(
     credentials: HTTPAuthorizationCredentials = Depends(security),

@@ -206,7 +206,9 @@ def ingest_event(
     # Ensure actor_id matches the authenticated user
     actor_id = req.get("actor_id")
     if actor_id and actor_id != current_user[0]:
-        raise HTTPException(status_code=403, detail="Not authorized to ingest events for this actor")
+        raise HTTPException(
+            status_code=403, detail="Not authorized to ingest events for this actor"
+        )
     event_type = req.get("event_type")
     actor_id = req.get("actor_id")
     entity = req.get("entity") or {}

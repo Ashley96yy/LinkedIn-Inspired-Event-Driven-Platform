@@ -10,7 +10,6 @@ from fastapi import APIRouter, HTTPException, Depends
 
 from services.application import db
 from services.application.auth import get_current_member, get_current_recruiter
-from shared.events.event_types import EntityType, EventType
 from shared.redis.cache import cache_get, cache_set
 
 from services.application.models import (
@@ -65,7 +64,9 @@ def submit_application(
     current_member: str = Depends(get_current_member),
 ):
     if req.member_id != current_member:
-        raise HTTPException(status_code=403, detail="Not authorized to submit for this member")
+        raise HTTPException(
+            status_code=403, detail="Not authorized to submit for this member"
+        )
     idem_key = req.idempotency_key or ""
     cache_key = f"application:submit:{idem_key}" if idem_key else ""
     if _redis_enabled() and cache_key:
@@ -99,7 +100,7 @@ def submit_application(
 @router.post("/applications/get", response_model=ApplicationResponse)
 def get_application(
     req: GetApplicationRequest,
-    current_user: str = Depends(get_current_member), # simplistic auth for both
+    current_user: str = Depends(get_current_member),  # simplistic auth for both
 ):
     application = db.get_application(req.application_id)
     if application is None:
@@ -121,7 +122,10 @@ def list_applications_by_member(
     current_member: str = Depends(get_current_member),
 ):
     if req.member_id != current_member:
-        raise HTTPException(status_code=403, detail="Not authorized to list applications for this member")
+        raise HTTPException(
+            status_code=403,
+            detail="Not authorized to list applications for this member",
+        )
     return db.list_applications_by_member(req.member_id, req.page, req.page_size)
 
 

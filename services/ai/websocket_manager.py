@@ -17,7 +17,6 @@ Redis is unavailable it is a no-op, which is safe because the client polls
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
@@ -41,7 +40,9 @@ _sync_redis: sync_redis.Redis | None = None
 def _get_sync_redis() -> sync_redis.Redis:
     global _sync_redis
     if _sync_redis is None:
-        _sync_redis = sync_redis.Redis(host=_REDIS_HOST, port=_REDIS_PORT, decode_responses=True)
+        _sync_redis = sync_redis.Redis(
+            host=_REDIS_HOST, port=_REDIS_PORT, decode_responses=True
+        )
     return _sync_redis
 
 
@@ -58,6 +59,7 @@ def publish_progress(task_id: str, message: dict[str, Any]) -> None:
 
 
 # ─── Async helpers used by the FastAPI WebSocket endpoint ───────────────────
+
 
 async def forward_redis_to_ws(task_id: str, ws: WebSocket) -> None:
     """
@@ -92,6 +94,7 @@ async def forward_redis_to_ws(task_id: str, ws: WebSocket) -> None:
 
 
 # ─── Legacy sync wrapper (no-op if Redis unavailable) ───────────────────────
+
 
 def broadcast_sync(task_id: str, message: dict[str, Any]) -> None:
     """

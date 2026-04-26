@@ -4,6 +4,7 @@ MySQL for job CRUD; MongoDB for analytics (views, saves from Kafka event log).
 """
 
 import json
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -14,6 +15,8 @@ from passlib.context import CryptContext
 from pymongo import MongoClient
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
+
+logger = logging.getLogger(__name__)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 _pool = pooling.MySQLConnectionPool(
@@ -420,16 +423,17 @@ def save_job_for_member(member_id: str, job_id: str) -> bool:
     Atomically record a job save in MongoDB using upsert.
     Returns True if newly saved, False if already saved.
     """
-    from pymongo import ReturnDocument
     mongo_db = _get_mongo_db()
 
     result = mongo_db.saved_jobs.update_one(
         {"member_id": member_id, "job_id": job_id},
-        {"$setOnInsert": {
-            "member_id": member_id,
-            "job_id": job_id,
-            "saved_at": datetime.now(timezone.utc),
-        }},
+        {
+            "$setOnInsert": {
+                "member_id": member_id,
+                "job_id": job_id,
+                "saved_at": datetime.now(timezone.utc),
+            }
+        },
         upsert=True,
     )
     return result.upserted_id is not None
@@ -441,9 +445,9 @@ def get_saved_jobs_for_member(member_id: str) -> list:
     """
     mongo_db = _get_mongo_db()
     saved = list(
-        mongo_db.saved_jobs
-        .find({"member_id": member_id}, {"_id": 0})
-        .sort("saved_at", -1)
+        mongo_db.saved_jobs.find({"member_id": member_id}, {"_id": 0}).sort(
+            "saved_at", -1
+        )
     )
     job_ids = [s["job_id"] for s in saved]
     if not job_ids:

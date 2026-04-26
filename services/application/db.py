@@ -8,8 +8,6 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-import mysql.connector
-import mysql.connector
 from mysql.connector import IntegrityError, pooling
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
@@ -25,6 +23,7 @@ _pool = pooling.MySQLConnectionPool(
     pool_reset_session=True,
     **MYSQL_CONFIG,
 )
+
 
 def get_connection():
     return _pool.get_connection()
@@ -109,13 +108,17 @@ def submit_application(data: dict) -> dict:
                 "job_id": data["job_id"],
                 "member_id": data["member_id"],
                 "resume_ref": data.get("resume_ref"),
-            }
+            },
         )
         conn.commit()
     except IntegrityError as e:
         conn.rollback()
         msg = str(e)
-        if "uq_applications_job_member" in msg or "Duplicate entry" in msg or "uq_applications_idempotency_key" in msg:
+        if (
+            "uq_applications_job_member" in msg
+            or "Duplicate entry" in msg
+            or "uq_applications_idempotency_key" in msg
+        ):
             idem_key = data.get("idempotency_key")
             if idem_key:
                 conn_retry = get_connection()
@@ -123,7 +126,7 @@ def submit_application(data: dict) -> dict:
                     cursor_retry = conn_retry.cursor()
                     cursor_retry.execute(
                         "SELECT application_id FROM applications WHERE idempotency_key = %s",
-                        (idem_key,)
+                        (idem_key,),
                     )
                     row = cursor_retry.fetchone()
                     if row:
@@ -247,22 +250,22 @@ def update_application_status(
             """,
             (status, application_id),
         )
-        
+
         save_outbox_event(
             cursor=cursor,
             aggregate_type=EntityType.APPLICATION,
             aggregate_id=application_id,
             event_type=EventType.APPLICATION_STATUS_UPDATED,
             payload={
-                "job_id": "resolved_by_consumer", 
-                "member_id": "resolved_by_consumer", 
+                "job_id": "resolved_by_consumer",
+                "member_id": "resolved_by_consumer",
                 "old_status": old_status,
                 "new_status": status,
                 "reason": reason,
                 "recruiter_id": updated_by,
-            }
+            },
         )
-        
+
         conn.commit()
 
         if reason:

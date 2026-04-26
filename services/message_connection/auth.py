@@ -10,6 +10,7 @@ if not SECRET_KEY:
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 security = HTTPBearer()
 
+
 def get_current_member(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> str:

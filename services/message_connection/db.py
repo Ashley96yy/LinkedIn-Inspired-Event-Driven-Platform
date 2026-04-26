@@ -1,9 +1,7 @@
-import mysql.connector
 from mysql.connector import pooling
 from pymongo import MongoClient
 
 from shared.kafka.config import MYSQL_CONFIG, MONGO_URI, MONGO_DB
-
 
 _pool = pooling.MySQLConnectionPool(
     pool_name="message_connection_service_pool",
