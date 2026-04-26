@@ -29,12 +29,7 @@ def _get_producer():
     return _producer
 
 
-def get_current_member(
-    x_member_id: str = Header(
-        ..., description="The ID of the member making the request"
-    )
-):
-    return x_member_id
+from ..auth import get_current_member
 
 
 @router.post("/requests", response_model=ConnectionRequestResponse)

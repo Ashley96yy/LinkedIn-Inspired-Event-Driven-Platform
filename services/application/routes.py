@@ -6,9 +6,10 @@ All endpoints use POST as specified in the project API contract.
 import logging
 import os
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 from services.application import db
+from services.application.auth import get_current_member, get_current_recruiter
 from shared.events.event_types import EntityType, EventType
 from shared.redis.cache import cache_get, cache_set
 
@@ -59,7 +60,12 @@ def _redis_enabled() -> bool:
     response_model=SubmitApplicationResponse,
     status_code=201,
 )
-def submit_application(req: SubmitApplicationRequest):
+def submit_application(
+    req: SubmitApplicationRequest,
+    current_member: str = Depends(get_current_member),
+):
+    if req.member_id != current_member:
+        raise HTTPException(status_code=403, detail="Not authorized to submit for this member")
     idem_key = req.idempotency_key or ""
     cache_key = f"application:submit:{idem_key}" if idem_key else ""
     if _redis_enabled() and cache_key:
@@ -117,7 +123,10 @@ def submit_application(req: SubmitApplicationRequest):
 
 
 @router.post("/applications/get", response_model=ApplicationResponse)
-def get_application(req: GetApplicationRequest):
+def get_application(
+    req: GetApplicationRequest,
+    current_user: str = Depends(get_current_member), # simplistic auth for both
+):
     application = db.get_application(req.application_id)
     if application is None:
         raise HTTPException(status_code=404, detail="Application not found")
@@ -125,12 +134,20 @@ def get_application(req: GetApplicationRequest):
 
 
 @router.post("/applications/byJob", response_model=PaginatedApplicationsResponse)
-def list_applications_by_job(req: ApplicationsByJobRequest):
+def list_applications_by_job(
+    req: ApplicationsByJobRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     return db.list_applications_by_job(req.job_id, req.page, req.page_size)
 
 
 @router.post("/applications/byMember", response_model=PaginatedApplicationsResponse)
-def list_applications_by_member(req: ApplicationsByMemberRequest):
+def list_applications_by_member(
+    req: ApplicationsByMemberRequest,
+    current_member: str = Depends(get_current_member),
+):
+    if req.member_id != current_member:
+        raise HTTPException(status_code=403, detail="Not authorized to list applications for this member")
     return db.list_applications_by_member(req.member_id, req.page, req.page_size)
 
 
@@ -138,7 +155,12 @@ def list_applications_by_member(req: ApplicationsByMemberRequest):
     "/applications/updateStatus",
     response_model=UpdateStatusResponse,
 )
-def update_application_status(req: UpdateApplicationStatusRequest):
+def update_application_status(
+    req: UpdateApplicationStatusRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
+    if req.updated_by != current_recruiter:
+        raise HTTPException(status_code=403, detail="Not authorized")
     try:
         result = db.update_application_status(
             application_id=req.application_id,
@@ -182,7 +204,12 @@ def update_application_status(req: UpdateApplicationStatusRequest):
 
 
 @router.post("/applications/addNote", response_model=AddNoteResponse)
-def add_application_note(req: AddApplicationNoteRequest):
+def add_application_note(
+    req: AddApplicationNoteRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
+    if req.recruiter_id != current_recruiter:
+        raise HTTPException(status_code=403, detail="Not authorized")
     try:
         return db.add_application_note(
             application_id=req.application_id,

@@ -44,9 +44,14 @@ const bases: Record<ServiceName, string> = {
 };
 
 let currentSessionMemberId: string | null = null;
+let onUnauthorized: (() => void) | null = null;
 
 export function setApiSessionMemberId(memberId: string | null) {
   currentSessionMemberId = memberId;
+}
+
+export function setApiUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler;
 }
 
 function serviceUrl(service: ServiceName, path: string): string {
@@ -102,18 +107,11 @@ function friendlyError(payload: unknown, status: number, fallback: string): stri
   if ((status === 400 || status === 409) && lower.includes("closed job")) {
     return "This job is closed and is no longer accepting applications.";
   }
-  if (
-    status === 401 &&
-    (lower.includes("invalid") ||
-      lower.includes("incorrect") ||
-      lower.includes("email") ||
-      lower.includes("password") ||
-      lower.includes("credentials"))
-  ) {
-    return "The email or password you entered is incorrect.";
-  }
   if (status === 401) {
-    return "Please sign in to continue.";
+    if (lower.includes("token") || lower.includes("expire")) {
+      return "Your session has expired. Please sign in again.";
+    }
+    return raw || "Please sign in to continue.";
   }
   if (status === 403) {
     return "Your session is not authorized for that action.";
@@ -159,6 +157,9 @@ async function request<T>(
   const payload = await parsePayload(response);
 
   if (!response.ok) {
+    if (response.status === 401 && options.token && onUnauthorized) {
+      onUnauthorized();
+    }
     throw new ApiError(
       friendlyError(payload, response.status, `${response.status} ${response.statusText}`),
       response.status,

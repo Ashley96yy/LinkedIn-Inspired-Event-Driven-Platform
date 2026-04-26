@@ -16,9 +16,11 @@ from __future__ import annotations
 import logging
 import uuid
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, Depends, Query, status
 
 from services.ai import db
+from services.ai.auth import get_current_recruiter, SECRET_KEY, ALGORITHM
+from jose import jwt, JWTError
 from services.ai.config import AI_REQUESTS_TOPIC
 from services.ai.matching import rank_candidates
 from services.ai.metrics_dashboard import (
@@ -71,7 +73,10 @@ def _get_producer() -> KafkaProducer:
 
 
 @router.post("/ai/parse-resume", response_model=ParseResumeResponse)
-def parse_resume_endpoint(req: ParseResumeRequest):
+def parse_resume_endpoint(
+    req: ParseResumeRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """Parse a resume by member_id (from MongoDB) or raw resume_text."""
     if not req.member_id and not req.resume_text:
         raise HTTPException(
@@ -91,7 +96,10 @@ def parse_resume_endpoint(req: ParseResumeRequest):
 
 
 @router.post("/ai/match-candidates", response_model=MatchCandidatesResponse)
-def match_candidates_endpoint(req: MatchCandidatesRequest):
+def match_candidates_endpoint(
+    req: MatchCandidatesRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """Rank candidates against job requirements using TF-IDF similarity."""
     ranked = rank_candidates(
         job_requirements=req.job_requirements.model_dump(),
@@ -107,7 +115,10 @@ def match_candidates_endpoint(req: MatchCandidatesRequest):
 
 
 @router.post("/ai/tasks/submit", response_model=TaskSubmitResponse, status_code=201)
-def submit_task(req: TaskSubmitRequest):
+def submit_task(
+    req: TaskSubmitRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """
     Queue a multi-step AI task. Publishes an ai.requested event on Kafka;
     the worker consumes it and runs the supervisor.
@@ -151,7 +162,10 @@ def submit_task(req: TaskSubmitRequest):
 
 
 @router.post("/ai/tasks/status", response_model=TaskStatusResponse)
-def task_status(req: TaskStatusRequest):
+def task_status(
+    req: TaskStatusRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """Get the current status + step history of a task."""
     trace = db.get_task_trace(req.task_id)
     if not trace:
@@ -178,7 +192,10 @@ def task_status(req: TaskStatusRequest):
 
 
 @router.post("/ai/tasks/approve", response_model=TaskApproveResponse)
-def approve_task(req: TaskApproveRequest):
+def approve_task(
+    req: TaskApproveRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """Human-in-the-loop: recruiter approves or rejects the generated output."""
     trace = db.get_task_trace(req.task_id)
     if not trace:
@@ -205,7 +222,10 @@ def approve_task(req: TaskApproveRequest):
 
 
 @router.post("/ai/tasks/result", response_model=TaskResultResponse)
-def task_result(req: TaskResultRequest):
+def task_result(
+    req: TaskResultRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """Fetch the final result of a completed task."""
     trace = db.get_task_trace(req.task_id)
     if not trace:
@@ -233,13 +253,20 @@ def task_result(req: TaskResultRequest):
 
 
 @router.websocket("/ai/ws/{task_id}")
-async def websocket_endpoint(ws: WebSocket, task_id: str):
+async def websocket_endpoint(
+    ws: WebSocket,
+    task_id: str,
+    token: str = Query(..., description="JWT access token"),
+):
     """
-    Stream live progress updates for a task. No auth for MVP.
+    Stream live progress updates for a task. Requires token.
+    """
+    try:
+        jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        await ws.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
 
-    The worker (via Supervisor → broadcast_sync) pushes messages here as the
-    workflow progresses through its steps.
-    """
     await ws_manager.connect(task_id, ws)
     try:
         while True:
@@ -258,7 +285,10 @@ async def websocket_endpoint(ws: WebSocket, task_id: str):
 
 
 @router.post("/ai/metrics/dashboard", response_model=DashboardResponse)
-def metrics_dashboard(req: DashboardRequest):
+def metrics_dashboard(
+    req: DashboardRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """
     Full dashboard overview — bundles all sections in one response.
 
@@ -270,18 +300,27 @@ def metrics_dashboard(req: DashboardRequest):
 
 
 @router.post("/ai/metrics/dashboard/approval", response_model=ApprovalMetricsResponse)
-def metrics_dashboard_approval(req: DashboardRequest):
+def metrics_dashboard_approval(
+    req: DashboardRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """Approval stats — approvals vs rejections, approval rate."""
     return get_approval_metrics()
 
 
 @router.post("/ai/metrics/dashboard/quality", response_model=QualityMetricsResponse)
-def metrics_dashboard_quality(req: DashboardRequest):
+def metrics_dashboard_quality(
+    req: DashboardRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """Match-quality stats — avg top score, score distribution."""
     return get_quality_metrics()
 
 
 @router.post("/ai/metrics/dashboard/workflow", response_model=WorkflowMetricsResponse)
-def metrics_dashboard_workflow(req: DashboardRequest):
+def metrics_dashboard_workflow(
+    req: DashboardRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
     """Workflow stats — tasks by status, avg duration, 24h activity."""
     return get_workflow_metrics()

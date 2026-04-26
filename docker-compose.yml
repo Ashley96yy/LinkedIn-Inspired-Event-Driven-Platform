@@ -10,7 +10,7 @@ services:
     image: mysql:8.4
     command: --max_connections=500
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
     ports:
       - "3307:3306"
@@ -118,14 +118,14 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SECRET_KEY: supersecretkey
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
@@ -140,14 +140,14 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SECRET_KEY: supersecretkey
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
@@ -162,7 +162,7 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
@@ -170,7 +170,7 @@ services:
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
-      SECRET_KEY: supersecretkey
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
@@ -185,14 +185,14 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SECRET_KEY: supersecretkey
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
@@ -207,14 +207,14 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SECRET_KEY: supersecretkey
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
@@ -229,14 +229,14 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SECRET_KEY: supersecretkey
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
@@ -251,14 +251,14 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SECRET_KEY: supersecretkey
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
     networks:
