@@ -2,8 +2,10 @@ import uuid
 import logging
 from typing import List
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException
 from pymongo.database import Database
+
+from ..auth import get_current_member
 
 from shared.kafka.producer import KafkaProducer
 from shared.events.event_types import EventType, EntityType
@@ -22,9 +24,6 @@ def _get_producer():
     if _producer is None:
         _producer = KafkaProducer()
     return _producer
-
-
-from ..auth import get_current_member
 
 
 @router.post("/", response_model=MessageResponse)
