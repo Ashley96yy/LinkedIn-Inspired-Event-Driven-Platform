@@ -4,11 +4,13 @@ All endpoints use POST as specified in the project API contract.
 """
 
 import logging
+import os
 
 from fastapi import APIRouter, HTTPException
 
 from services.application import db
 from shared.events.event_types import EntityType, EventType
+from shared.redis.cache import cache_get, cache_set
 
 from services.application.models import (
     AddApplicationNoteRequest,
@@ -29,13 +31,27 @@ logger = logging.getLogger(__name__)
 _producer = None
 
 
+class _NoOpProducer:
+    # Used when KAFKA_ENABLED=false (benchmark runs). Keeps the submit path
+    # green without emitting events; AI worker simply receives nothing.
+    def produce_event(self, topic, **kwargs):
+        logger.debug("KAFKA_ENABLED=false: skipping produce topic=%s", topic)
+        return {}
+
+
 def _get_producer():
     global _producer
+    if os.getenv("KAFKA_ENABLED", "true").lower() in ("false", "0", "no"):
+        return _NoOpProducer()
     if _producer is None:
         from shared.kafka.producer import KafkaProducer
 
         _producer = KafkaProducer()
     return _producer
+
+
+def _redis_enabled() -> bool:
+    return os.getenv("REDIS_ENABLED", "true").lower() == "true"
 
 
 @router.post(
@@ -44,6 +60,17 @@ def _get_producer():
     status_code=201,
 )
 def submit_application(req: SubmitApplicationRequest):
+    idem_key = req.idempotency_key or ""
+    cache_key = f"application:submit:{idem_key}" if idem_key else ""
+    if _redis_enabled() and cache_key:
+        cached = cache_get(cache_key)
+        if (
+            isinstance(cached, dict)
+            and "application_id" in cached
+            and "status" in cached
+        ):
+            return cached
+
     try:
         application = db.submit_application(req.model_dump())
     except ValueError as e:
@@ -80,10 +107,13 @@ def submit_application(req: SubmitApplicationRequest):
             },
         )
 
-    return {
+    response = {
         "application_id": application["application_id"],
         "status": application["status"],
     }
+    if _redis_enabled() and cache_key:
+        cache_set(cache_key, response, ttl=300)
+    return response
 
 
 @router.post("/applications/get", response_model=ApplicationResponse)

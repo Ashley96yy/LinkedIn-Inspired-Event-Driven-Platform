@@ -8,6 +8,7 @@ networks:
 services:
   mysql:
     image: mysql:8.4
+    command: --max_connections=500
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: linkedin_distributed_systems
@@ -168,6 +169,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
       SECRET_KEY: supersecretkey
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 1440
