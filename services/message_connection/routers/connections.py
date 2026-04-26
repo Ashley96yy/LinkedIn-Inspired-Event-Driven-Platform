@@ -253,3 +253,12 @@ def list_connections(
     connections = cursor.fetchall()
     cursor.close()
     return [ConnectionResponse(**c) for c in connections]
+
+
+# Compatibility alias — some clients call /connections/list instead of /connections/
+@router.get("/list", response_model=List[ConnectionResponse])
+def list_connections_compat(
+    member_id: str = Depends(get_current_member),
+    mysql_conn: MySQLConnection = Depends(get_mysql_conn),
+):
+    return list_connections(member_id=member_id, mysql_conn=mysql_conn)

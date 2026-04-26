@@ -1,0 +1,38 @@
+# Version control
+.git
+.gitignore
+
+# Python
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/.pytest_cache
+**/*.egg-info
+.venv
+venv
+env
+
+# Node
+frontend/node_modules
+frontend/.next
+frontend/dist
+frontend/build
+
+# IDE / OS
+.idea
+.vscode
+**/.DS_Store
+*.swp
+
+# Secrets & local config
+.env
+*.env.local
+
+# Tests / docs not needed in image
+**/tests/
+**/*.md
+docs/
+
+# CI
+.github/

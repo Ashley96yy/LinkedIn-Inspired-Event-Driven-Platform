@@ -411,8 +411,8 @@ def increment_job_views(job_id: str) -> None:
             conn.commit()
         finally:
             conn.close()
-    except Exception:
-        pass  # Non-critical; don't fail the request
+    except Exception as e:
+        logger.warning("increment_job_views failed for job_id=%s: %s", job_id, e)
 
 
 def save_job_for_member(member_id: str, job_id: str) -> bool:

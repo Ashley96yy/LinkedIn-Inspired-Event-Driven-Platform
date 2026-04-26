@@ -6,6 +6,17 @@ import type { Role } from "../types/platform";
 import { LinkedInLogo } from "./Logo";
 import { MemberAvatar } from "./MemberAvatar";
 
+/** Decode the exp claim from a JWT without any library. Returns 0 on failure. */
+function getTokenExpiry(token: string | undefined): number {
+  if (!token) return 0;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    return typeof payload.exp === "number" ? payload.exp : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function navClass({ isActive }: { isActive: boolean }) {
   return [
     "inline-flex min-h-12 items-center gap-2 border-b-2 px-2 text-sm font-semibold transition",
@@ -135,9 +146,17 @@ export function AppLayout() {
 }
 
 export function ProtectedRoute({ roles }: { roles?: Role[] }) {
-  const { session } = useAuth();
+  const { session, logout } = useAuth();
 
   if (!session) return <Navigate replace to="/login" />;
+
+  // Client-side expiry check — redirect to login if token has expired
+  const expiry = getTokenExpiry(session.token);
+  if (expiry > 0 && Date.now() / 1000 > expiry) {
+    logout();
+    return <Navigate replace to="/login" />;
+  }
+
   if (roles && !roles.includes(session.role)) {
     return (
       <Navigate

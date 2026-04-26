@@ -231,6 +231,13 @@ def task_result(
     if not trace:
         raise HTTPException(status_code=404, detail="Task not found")
 
+    TERMINAL_STATES = {"completed", "awaiting_approval", "failed", "cancelled"}
+    if trace["status"] not in TERMINAL_STATES:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Task is not yet complete. Current status: {trace['status']}",
+        )
+
     final = trace.get("final_result") or {}
 
     # If reviewer edited the outreach, use that instead of the original draft
