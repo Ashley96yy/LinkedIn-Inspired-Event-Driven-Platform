@@ -417,24 +417,53 @@ def increment_job_views(job_id: str) -> None:
 
 def save_job_for_member(member_id: str, job_id: str) -> bool:
     """
-    Record a job save in MongoDB (used for analytics).
+    Atomically record a job save in MongoDB using upsert.
     Returns True if newly saved, False if already saved.
     """
+    from pymongo import ReturnDocument
     mongo_db = _get_mongo_db()
 
-    # Check if already saved before inserting
-    existing = mongo_db.saved_jobs.find_one({"member_id": member_id, "job_id": job_id})
-    if existing:
-        return False
-
-    mongo_db.saved_jobs.insert_one(
-        {
+    result = mongo_db.saved_jobs.update_one(
+        {"member_id": member_id, "job_id": job_id},
+        {"$setOnInsert": {
             "member_id": member_id,
             "job_id": job_id,
             "saved_at": datetime.now(timezone.utc),
-        }
+        }},
+        upsert=True,
     )
-    return True
+    return result.upserted_id is not None
+
+
+def get_saved_jobs_for_member(member_id: str) -> list:
+    """
+    Return all saved jobs for a member, most recent first.
+    """
+    mongo_db = _get_mongo_db()
+    saved = list(
+        mongo_db.saved_jobs
+        .find({"member_id": member_id}, {"_id": 0})
+        .sort("saved_at", -1)
+    )
+    job_ids = [s["job_id"] for s in saved]
+    if not job_ids:
+        return []
+
+    # Hydrate with real job data from MySQL
+    conn = get_connection()
+    try:
+        cursor = conn.cursor(dictionary=True)
+        placeholders = ", ".join(["%s"] * len(job_ids))
+        cursor.execute(
+            f"SELECT * FROM jobs WHERE job_id IN ({placeholders})",
+            tuple(job_ids),
+        )
+        jobs_by_id = {row["job_id"]: row for row in cursor.fetchall()}
+    finally:
+        conn.close()
+
+    # Return in saved order (most recent first)
+    return [jobs_by_id[jid] for jid in job_ids if jid in jobs_by_id]
 
 
 def log_event(

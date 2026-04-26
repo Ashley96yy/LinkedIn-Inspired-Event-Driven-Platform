@@ -342,6 +342,17 @@ def save_job(
     return {"message": "Job saved successfully", "job_id": req.job_id}
 
 
+@router.get("/jobs/saved", response_model=List[JobResponse])
+def get_saved_jobs(
+    current_user: Tuple[str, str] = Depends(get_current_user),
+):
+    """
+    Return all jobs saved by the authenticated member, most recently saved first.
+    """
+    actor_id, _ = current_user
+    return db.get_saved_jobs_for_member(actor_id)
+
+
 # ---------------------------------------------------------------------------
 # Analytics / Recruiter dashboard
 # ---------------------------------------------------------------------------

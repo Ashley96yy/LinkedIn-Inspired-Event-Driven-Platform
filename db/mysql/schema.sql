@@ -123,7 +123,11 @@ CREATE TABLE IF NOT EXISTS connection_requests (
         ON DELETE CASCADE,
     CONSTRAINT fk_connreq_receiver
         FOREIGN KEY (receiver_id) REFERENCES members(member_id)
-        ON DELETE CASCADE
+        ON DELETE CASCADE,
+    UNIQUE KEY uq_pending_req (
+        (CASE WHEN status = 'pending' THEN requester_id ELSE NULL END),
+        (CASE WHEN status = 'pending' THEN receiver_id ELSE NULL END)
+    )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------

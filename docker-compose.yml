@@ -342,6 +342,146 @@ services:
     networks:
     - linkedin_net
     restart: unless-stopped
+  application_status_worker:
+    build:
+      context: .
+      dockerfile: services/application/Dockerfile.worker
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+    - linkedin_net
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import sys; sys.exit(0)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    command:
+    - python
+    - -m
+    - services.application.worker
+    - status
+  message_worker:
+    build:
+      context: .
+      dockerfile: services/message_connection/Dockerfile.worker
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+    - linkedin_net
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import sys; sys.exit(0)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    command:
+    - python
+    - -m
+    - services.message_connection.worker
+    - messages
+  connection_requested_worker:
+    build:
+      context: .
+      dockerfile: services/message_connection/Dockerfile.worker
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+    - linkedin_net
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import sys; sys.exit(0)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    command:
+    - python
+    - -m
+    - services.message_connection.worker
+    - connection-requested
+  connection_accepted_worker:
+    build:
+      context: .
+      dockerfile: services/message_connection/Dockerfile.worker
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: linkedin_distributed_systems
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: linkedin_distributed_systems
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+    networks:
+    - linkedin_net
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import sys; sys.exit(0)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    command:
+    - python
+    - -m
+    - services.message_connection.worker
+    - connection-accepted
 volumes:
   mysql_data: null
   mongo_data: null

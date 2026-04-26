@@ -4,12 +4,21 @@ Maps to the `applications` MySQL table (schema.sql + alter_schema.sql).
 """
 
 from typing import Any, Optional
+from enum import Enum
 
 from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
 # Request models
 # ---------------------------------------------------------------------------
+
+
+class ApplicationStatus(str, Enum):
+    SUBMITTED = "submitted"
+    UNDER_REVIEW = "under_review"
+    SHORTLISTED = "shortlisted"
+    REJECTED = "rejected"
+    HIRED = "hired"
 
 
 class SubmitApplicationRequest(BaseModel):
@@ -44,7 +53,7 @@ class ApplicationsByMemberRequest(BaseModel):
 
 class UpdateApplicationStatusRequest(BaseModel):
     application_id: str = Field(..., min_length=1)
-    status: str = Field(..., min_length=1)
+    status: ApplicationStatus
     updated_by: str = Field(..., min_length=1)
     reason: Optional[str] = None
 

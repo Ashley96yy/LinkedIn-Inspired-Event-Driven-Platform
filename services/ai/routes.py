@@ -49,7 +49,7 @@ from services.ai.models import (
     TaskSubmitResponse,
 )
 from services.ai.resume_parser import parse_resume
-from services.ai.websocket_manager import ws_manager
+from services.ai.websocket_manager import forward_redis_to_ws
 from shared.events.event_types import EntityType, EventType
 from shared.kafka.producer import KafkaProducer
 
@@ -267,16 +267,11 @@ async def websocket_endpoint(
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
-    await ws_manager.connect(task_id, ws)
+    await ws.accept()
     try:
-        while True:
-            # We don't expect the client to send anything, but we keep the
-            # connection alive by awaiting receive. Any message is ignored.
-            await ws.receive_text()
+        await forward_redis_to_ws(task_id, ws)
     except WebSocketDisconnect:
         pass
-    finally:
-        await ws_manager.disconnect(task_id, ws)
 
 
 # ---------------------------------------------------------------------------

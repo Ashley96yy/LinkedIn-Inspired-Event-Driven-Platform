@@ -115,10 +115,25 @@ def submit_application(data: dict) -> dict:
     except IntegrityError as e:
         conn.rollback()
         msg = str(e)
-        if "uq_applications_job_member" in msg or "Duplicate entry" in msg:
+        if "uq_applications_job_member" in msg or "Duplicate entry" in msg or "uq_applications_idempotency_key" in msg:
+            idem_key = data.get("idempotency_key")
+            if idem_key:
+                conn_retry = get_connection()
+                try:
+                    cursor_retry = conn_retry.cursor()
+                    cursor_retry.execute(
+                        "SELECT application_id FROM applications WHERE idempotency_key = %s",
+                        (idem_key,)
+                    )
+                    row = cursor_retry.fetchone()
+                    if row:
+                        return get_application(row[0])
+                finally:
+                    conn_retry.close()
+
+            if "uq_applications_idempotency_key" in msg:
+                raise ValueError("Duplicate idempotency key") from e
             raise ValueError("Duplicate application for the same job") from e
-        if "uq_applications_idempotency_key" in msg:
-            raise ValueError("Duplicate idempotency key") from e
         raise
     finally:
         conn.close()
