@@ -163,9 +163,9 @@ services:
     healthcheck:
       test:
       - CMD
-      - curl
-      - -f
-      - http://localhost:8000/health
+      - wget
+      - -qO-
+      - http://127.0.0.1:8000/health
       interval: 10s
       timeout: 5s
       retries: 5
