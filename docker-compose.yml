@@ -5,7 +5,7 @@ networks:
 services:
   mysql:
     image: mysql:8.4
-    command: --max_connections=500
+    command: --max-connections=1000
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
@@ -23,7 +23,7 @@ services:
       - CMD
       - sh
       - -c
-      - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin ping -u root -h localhost --silent
+      - mysqladmin ping -h localhost --silent
       interval: 10s
       timeout: 5s
       retries: 10
@@ -34,6 +34,7 @@ services:
     - 27017:27017
     volumes:
     - mongo_data:/data/db
+    - ./db/mongo/init.js:/docker-entrypoint-initdb.d/init.js:ro
     networks:
     - linkedin_net
     healthcheck:
@@ -48,6 +49,10 @@ services:
       start_period: 20s
   redis:
     image: redis:7.2-alpine
+    command:
+    - redis-server
+    - --requirepass
+    - ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
     ports:
     - 6379:6379
     networks:
@@ -56,6 +61,8 @@ services:
       test:
       - CMD
       - redis-cli
+      - -a
+      - ${REDIS_PASSWORD}
       - ping
       interval: 10s
       timeout: 3s
@@ -91,7 +98,7 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
     networks:
     - linkedin_net
     healthcheck:
@@ -104,6 +111,18 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
+  kafka_init:
+    build:
+      context: .
+      dockerfile: services/job/Dockerfile
+    command: python -m shared.kafka.topic_setup
+    restart: "no"
+    env_file: .env
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+    - linkedin_net
   frontend:
     build:
       context: frontend/
@@ -116,6 +135,13 @@ services:
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 256M
   gateway:
     build:
       context: gateway/
@@ -125,6 +151,13 @@ services:
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 256M
     healthcheck:
       test:
       - CMD
@@ -153,28 +186,52 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
+      MYSQL_POOL_SIZE: ${MYSQL_POOL_SIZE:-120}
+      MYSQL_POOL_GET_ATTEMPTS: ${MYSQL_POOL_GET_ATTEMPTS:-5}
+      MYSQL_POOL_GET_SLEEP_MS: ${MYSQL_POOL_GET_SLEEP_MS:-20}
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '1.00'
+          memory: 768M
     healthcheck:
       test:
       - CMD
-      - curl
-      - -f
-      - http://localhost:8001/health
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8001/health',
+        timeout=3).getcode()==200 else 1)
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
   job_service:
     build:
       context: .
@@ -183,28 +240,49 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '1.00'
+          memory: 768M
     healthcheck:
       test:
       - CMD
-      - curl
-      - -f
-      - http://localhost:8002/health
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8002/health',
+        timeout=3).getcode()==200 else 1)
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
   application_service:
     build:
       context: .
@@ -213,29 +291,50 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '1.00'
+          memory: 768M
     healthcheck:
       test:
       - CMD
-      - curl
-      - -f
-      - http://localhost:8003/health
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8003/health',
+        timeout=3).getcode()==200 else 1)
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
   message_connection_service:
     build:
       context: .
@@ -244,28 +343,49 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '1.00'
+          memory: 768M
     healthcheck:
       test:
       - CMD
-      - curl
-      - -f
-      - http://localhost:8004/health
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8004/health',
+        timeout=3).getcode()==200 else 1)
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
   ai_service:
     build:
       context: .
@@ -274,28 +394,49 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '1.00'
+          memory: 1024M
     healthcheck:
       test:
       - CMD
-      - curl
-      - -f
-      - http://localhost:8005/health
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8005/health',
+        timeout=3).getcode()==200 else 1)
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
   application_worker:
     build:
       context: .
@@ -304,19 +445,38 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
     healthcheck:
       test:
       - CMD
@@ -334,19 +494,38 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '1.00'
+          memory: 1024M
   application_status_worker:
     build:
       context: .
@@ -355,19 +534,38 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
     healthcheck:
       test:
       - CMD
@@ -390,19 +588,38 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
     healthcheck:
       test:
       - CMD
@@ -425,19 +642,38 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
     healthcheck:
       test:
       - CMD
@@ -460,19 +696,38 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is not set}
       MYSQL_DATABASE: linkedin_distributed_systems
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: linkedin_distributed_systems
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is not set}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set}
       ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 1440
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
     networks:
     - linkedin_net
     restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
     healthcheck:
       test:
       - CMD

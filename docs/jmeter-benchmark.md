@@ -35,45 +35,45 @@ Orchestrated by [benchmarks/run-all.sh](../benchmarks/run-all.sh): 8 JMeter sess
 
 | Config | Throughput (req/s) | Avg (ms) | Errors |
 |---|---:|---:|---:|
-| B | 58.0 | 1,510 | 0.07% |
-| B+S | **75.4** | **1,161** | 0.09% |
-| B+S+K | 76.2 | 1,151 | 0.30% |
-| B+S+K+O | 60.6 | 1,439 | 0.01% |
+| B | 693.3 | 126 | 0.59% |
+| B+S | **714.0** | **122** | 0.58% |
+| B+S+K | 702.6 | 124 | 0.54% |
+| B+S+K+O | 1784.0 | 49 | 14.47% |
 
 **Reading**:
 
-- **Redis is the dominant lever for reads**: B → B+S gives **+30% throughput** (58.0 → 75.4 req/s) and **−23% latency**. Cache-aside on `/jobs/get` returns hot job records from Redis instead of MySQL.
-- **Kafka producer overhead is negligible** (B+S vs B+S+K = 75.4 vs 76.2 req/s, within noise). The `confluent-kafka` producer is fire-and-forget — the request path doesn't wait for broker acknowledgment.
-- **Multi-replica regresses on reads**: B+S+K+O drops to 60.6 req/s, ~20% below the single-replica B+S+K. The reason is structural — reads on this workload are bottlenecked at the **shared MySQL instance**, not at the FastAPI service tier. Adding replicas multiplies MySQL connection pressure without adding parallelism, because every request that misses Redis still hits the same MySQL. On a deployment with MySQL read replicas or a sharded read tier, this regression would flip to a speed-up.
+- **Single-replica read configs are close** (B/B+S/B+S+K all around 693-714 req/s), with B+S slightly ahead in this run.
+- **Kafka-enabled read path remains within range** in single-replica mode (702.6 req/s, 124ms average), indicating limited additional overhead under this profile.
+- **Scale-out (BSKO) delivered the highest read throughput** (1784.0 req/s) and lowest average latency (49ms), but with elevated error rate (14.47%), so this configuration still needs startup/error-cause breakdown before claiming it as a net win.
 
 ## Results — Scenario B (Write: submit + get)
 
 | Config | Throughput (req/s) | Avg (ms) | Errors |
 |---|---:|---:|---:|
-| B | **231.8** | **172** | 0.01% |
-| B+S | 225.9 | 182 | 0.00% |
-| B+S+K | 196.6 | 240 | 0.00% |
-| B+S+K+O | 219.7 | 192 | 0.01% |
+| B | 372.6 | 28 | 0.01% |
+| B+S | 395.8 | 10 | 0.01% |
+| B+S+K | 345.1 | 47 | 0.29% |
+| B+S+K+O | **403.6** | **7** | 0.01% |
 
 **Reading**:
 
-- **Redis is roughly neutral on writes** (B vs B+S = 231.8 vs 225.9 req/s). The idempotency cache helps duplicate-detection but the write path is dominated by the MySQL `INSERT`, not by lookups. Slight regression is the cost of an extra Redis round-trip per request.
-- **Kafka adds measurable cost** (~15%, 225.9 → 196.6 req/s). Each application submit produces an `application.submitted` event, and even fire-and-forget producer emission has non-zero per-request cost when sustained at 200+ req/s. This is honest overhead — the architecture trades it for async decoupling so downstream consumers can update MongoDB workflow state without blocking the request path.
-- **Multi-replica recovers some throughput** (B+S+K → B+S+K+O = 196.6 → 219.7 req/s, +12%). Writes are more CPU-bound per request than reads (validation + insert + Kafka build + idempotency check), so spreading across 3 uvicorn replicas with 4 workers each extracts real parallelism before the MySQL bottleneck reasserts.
+- **Write-path reliability is now healthy across all configs**, with error rates near zero in B, BS, and BSKO.
+- **BSKO is best on write throughput and latency** in this run (403.6 req/s, 7ms average, 0.01% errors).
+- **BSK is the only write config with noticeable residual errors** (0.29%), but still far below the prior ~60% failure baseline.
 
 ## Cross-scenario takeaways
 
-- **Caching wins reads, async wins writes.** The two optimizations have orthogonal payoffs: Redis lifts read throughput +30%, Kafka decouples write latency from downstream processing without paying a prohibitive cost (~15%).
-- **Horizontal scaling without DB scaling has limits.** Service-tier replicas help CPU-bound writes (+12%) but actively hurt DB-bottlenecked reads (−20%). This is the classic distributed systems result: you must scale the bottleneck, not the part that's already fast. Production deployment should pair multi-replica services with MySQL read replicas, sharding, or further Redis coverage of hot reads.
-- **Multi-replica needs supporting infra.** The B+S+K+O configuration only works because of nginx upstream keepalive, MySQL connection pooling (`pool_size=30`), uvicorn `--workers 4`, and `worker_connections=8192`. Without these, 100-thread load against 3 replicas cascades into 502 storms.
-- **Errors stayed below 1% across all 8 runs**, totaling >150,000 requests. The stack handles sustained load cleanly under each configuration.
+- **Read path throughput is strong across all configs**, with BSKO materially faster but still error-heavy.
+- **Write path throughput and reliability are both strong** in this run, indicating the pool/backpressure and JMeter-correlation fixes addressed the prior high-error behavior.
+- **Performance ranking by throughput alone is still misleading** because scenario A under BSKO has elevated errors despite top throughput.
+- **This document now reflects raw run output from** `benchmarks/run-final-clean-5.log`.
 
 ## Methodology notes
 
 The scenarios were rebuilt mid-project after an initial pass produced misleading results. Two issues were corrected:
 
 1. **Original scenarios under-counted layer cost.** Scenario A only hit `/jobs/get` and `/jobs/search`, neither of which writes to MongoDB. Scenario B only measured the synchronous `submit` response, not the async consumer pipeline. Adding `/events/ingest` to A and a `/applications/get` follow-up to B forces every iteration to traverse MySQL + Redis + Kafka + MongoDB.
-2. **Initial 100-thread runs hit JMeter client overload.** First runs reported 99.93% errors with response codes `0` (connection failure) and `100` (continue, never completed). Investigation traced this to insufficient nginx `worker_connections` (default 1024), MySQL pool exhaustion under high concurrency, and uvicorn running with a single worker per replica. Fixes: `worker_connections 8192`, `worker_rlimit_nofile 65535`, `pool_size 30`, `--workers 4`. After fixes, the same 100-thread spec ran cleanly with <1% errors.
+2. **Initial 100-thread runs hit JMeter and service-path bottlenecks.** Early runs reported extreme errors (including response codes `0` and `100`, plus large write-path failure rates). Investigation traced this to insufficient nginx `worker_connections`, MySQL pool exhaustion under high concurrency, weak readiness gating, and JMeter correlation/assertion behavior on expected duplicate/idempotent responses. Fixes included nginx tuning (`worker_connections 8192`, `worker_rlimit_nofile 65535`), stronger DB pooling/backpressure, and JMeter scenario-B assertion/correlation hardening. After fixes, scenario-B runs now complete with near-zero errors in most configs.
 
 ## Reproduce
 

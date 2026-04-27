@@ -4,11 +4,14 @@ Handles MySQL reads/writes for job applications and MongoDB note storage.
 """
 
 import json
+import os
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
 from mysql.connector import IntegrityError, pooling
+from mysql.connector.errors import PoolError
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
 from shared.kafka.outbox import save_outbox_event
@@ -17,16 +20,30 @@ from shared.events.event_types import EventType, EntityType
 _mongo_client = None
 
 
+def _kafka_enabled() -> bool:
+    return os.getenv("KAFKA_ENABLED", "true").lower() == "true"
+
+
 _pool = pooling.MySQLConnectionPool(
     pool_name="application_service_pool",
-    pool_size=30,
-    pool_reset_session=True,
+    pool_size=int(os.environ.get("MYSQL_POOL_SIZE", "20")),
+    pool_reset_session=False,
     **MYSQL_CONFIG,
 )
 
 
 def get_connection():
-    return _pool.get_connection()
+    # MySQLConnectionPool is non-blocking by default; under burst load this can
+    # raise PoolError immediately. Retry briefly to smooth transient spikes.
+    attempts = int(os.getenv("MYSQL_POOL_GET_ATTEMPTS", "5"))
+    sleep_ms = int(os.getenv("MYSQL_POOL_GET_SLEEP_MS", "20"))
+    for idx in range(max(1, attempts)):
+        try:
+            return _pool.get_connection()
+        except PoolError:
+            if idx == attempts - 1:
+                raise
+            time.sleep(max(0, sleep_ms) / 1000.0)
 
 
 def _get_mongo_db():
@@ -99,17 +116,18 @@ def submit_application(data: dict) -> dict:
                 data.get("idempotency_key"),
             ),
         )
-        save_outbox_event(
-            cursor=cursor,
-            aggregate_type=EntityType.APPLICATION,
-            aggregate_id=application_id,
-            event_type=EventType.APPLICATION_SUBMITTED,
-            payload={
-                "job_id": data["job_id"],
-                "member_id": data["member_id"],
-                "resume_ref": data.get("resume_ref"),
-            },
-        )
+        if _kafka_enabled():
+            save_outbox_event(
+                cursor=cursor,
+                aggregate_type=EntityType.APPLICATION,
+                aggregate_id=application_id,
+                event_type=EventType.APPLICATION_SUBMITTED,
+                payload={
+                    "job_id": data["job_id"],
+                    "member_id": data["member_id"],
+                    "resume_ref": data.get("resume_ref"),
+                },
+            )
         conn.commit()
     except IntegrityError as e:
         conn.rollback()
@@ -125,12 +143,21 @@ def submit_application(data: dict) -> dict:
                 try:
                     cursor_retry = conn_retry.cursor()
                     cursor_retry.execute(
-                        "SELECT application_id FROM applications WHERE idempotency_key = %s",
+                        "SELECT application_id, status FROM applications WHERE idempotency_key = %s",
                         (idem_key,),
                     )
                     row = cursor_retry.fetchone()
                     if row:
-                        return get_application(row[0])
+                        return {"application_id": row[0], "status": row[1]}
+                    # Fallback: dedup by the actual unique-constraint columns.
+                    # Under concurrent submits, the row may exist with a different idem_key.
+                    cursor_retry.execute(
+                        "SELECT application_id, status FROM applications WHERE job_id = %s AND member_id = %s LIMIT 1",
+                        (data["job_id"], data["member_id"]),
+                    )
+                    row = cursor_retry.fetchone()
+                    if row:
+                        return {"application_id": row[0], "status": row[1]}
                 finally:
                     conn_retry.close()
 
@@ -141,7 +168,8 @@ def submit_application(data: dict) -> dict:
     finally:
         conn.close()
 
-    return get_application(application_id)
+    # Return directly to avoid an immediate extra DB roundtrip/connection under load.
+    return {"application_id": application_id, "status": "submitted"}
 
 
 def get_application(application_id: str) -> Optional[dict]:
@@ -242,6 +270,18 @@ def update_application_status(
         if cursor.fetchone() is None:
             raise LookupError("Recruiter not found")
 
+        allowed_transitions = {
+            "submitted": {"under_review", "rejected"},
+            "under_review": {"shortlisted", "rejected", "hired"},
+            "shortlisted": {"hired", "rejected"},
+            "rejected": set(),
+            "hired": set(),
+        }
+        if status not in allowed_transitions.get(old_status, set()):
+            raise ValueError(
+                f"Invalid status transition: {old_status} -> {status}"
+            )
+
         cursor.execute(
             """
             UPDATE applications
@@ -251,20 +291,21 @@ def update_application_status(
             (status, application_id),
         )
 
-        save_outbox_event(
-            cursor=cursor,
-            aggregate_type=EntityType.APPLICATION,
-            aggregate_id=application_id,
-            event_type=EventType.APPLICATION_STATUS_UPDATED,
-            payload={
-                "job_id": "resolved_by_consumer",
-                "member_id": "resolved_by_consumer",
-                "old_status": old_status,
-                "new_status": status,
-                "reason": reason,
-                "recruiter_id": updated_by,
-            },
-        )
+        if _kafka_enabled():
+            save_outbox_event(
+                cursor=cursor,
+                aggregate_type=EntityType.APPLICATION,
+                aggregate_id=application_id,
+                event_type=EventType.APPLICATION_STATUS_UPDATED,
+                payload={
+                    "job_id": "resolved_by_consumer",
+                    "member_id": "resolved_by_consumer",
+                    "old_status": old_status,
+                    "new_status": status,
+                    "reason": reason,
+                    "recruiter_id": updated_by,
+                },
+            )
 
         conn.commit()
 
@@ -325,3 +366,10 @@ def add_application_note(application_id: str, recruiter_id: str, note: str) -> d
         "application_id": application_id,
         "note_added": True,
     }
+
+
+def close_mongo_client() -> None:
+    global _mongo_client
+    if _mongo_client is not None:
+        _mongo_client.close()
+        _mongo_client = None
