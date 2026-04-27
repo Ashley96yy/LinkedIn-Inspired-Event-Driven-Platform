@@ -118,6 +118,8 @@ services:
     command: python -m shared.kafka.topic_setup
     restart: "no"
     env_file: .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       kafka:
         condition: service_healthy
