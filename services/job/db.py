@@ -619,12 +619,32 @@ def get_low_traction_jobs(
 def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, Any]]:
     """
     City breakdown of applicants for a given job.
-    members.location is stored as JSON: {"city": "...", "state": "...", "country": "..."}
+    members.location may be stored either as JSON
+    {"city": "...", "state": "...", "country": "..."}
+    or as plain text like "San Jose, CA".
     """
     query = """
         SELECT
-            COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.city')), 'Unknown') AS city,
-            COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.state')), '')        AS state,
+            CASE
+                WHEN JSON_VALID(m.location) THEN
+                    COALESCE(
+                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.city')), ''),
+                        'Unknown'
+                    )
+                WHEN m.location IS NULL OR TRIM(m.location) = '' THEN 'Unknown'
+                WHEN INSTR(m.location, ',') > 0 THEN TRIM(SUBSTRING_INDEX(m.location, ',', 1))
+                ELSE TRIM(m.location)
+            END AS city,
+            CASE
+                WHEN JSON_VALID(m.location) THEN
+                    COALESCE(
+                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.state')), ''),
+                        ''
+                    )
+                WHEN m.location IS NULL OR TRIM(m.location) = '' THEN ''
+                WHEN INSTR(m.location, ',') > 0 THEN TRIM(SUBSTRING_INDEX(m.location, ',', -1))
+                ELSE ''
+            END AS state,
             COUNT(*) AS applications
         FROM applications a
         JOIN members m ON a.member_id = m.member_id
@@ -647,7 +667,9 @@ def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, 
             if "Table definition has changed" not in str(e):
                 raise
             last_error = e
-            logger.warning("Retrying get_city_distribution after transient MySQL error: %s", e)
+            logger.warning(
+                "Retrying get_city_distribution after transient MySQL error: %s", e
+            )
         finally:
             conn.close()
     if last_error:
