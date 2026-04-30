@@ -102,17 +102,47 @@ export function RecruiterDashboardPage() {
     setBusy(true);
     setError(null);
     try {
-      const [jobsResult, analyticsResult] = await Promise.all([
+      const [jobsResult, analyticsResult] = await Promise.allSettled([
         api.jobsByRecruiter(session.id, session.token),
         api.recruiterDashboard(session.id, session.token),
       ]);
-      setJobs(jobsResult);
-      setDashboard(analyticsResult);
-      const first = jobsResult[0] ?? null;
-      setSelectedJob(first);
-      if (first) await loadApplicationsForJob(first.job_id);
-    } catch (loadError) {
-      setError(describeError(loadError));
+
+      let nextError: string | null = null;
+
+      if (jobsResult.status === "fulfilled") {
+        setJobs(jobsResult.value);
+        const first = jobsResult.value[0] ?? null;
+        setSelectedJob(first);
+        if (first) {
+          try {
+            await loadApplicationsForJob(first.job_id);
+          } catch (applicationsError) {
+            setApplications([]);
+            setFunnel(null);
+            nextError = describeError(applicationsError);
+          }
+        } else {
+          setApplications([]);
+          setFunnel(null);
+        }
+      } else {
+        setJobs([]);
+        setSelectedJob(null);
+        setApplications([]);
+        setFunnel(null);
+        nextError = describeError(jobsResult.reason);
+      }
+
+      if (analyticsResult.status === "fulfilled") {
+        setDashboard(analyticsResult.value);
+      } else {
+        setDashboard(null);
+        nextError =
+          nextError ??
+          "Recruiter analytics could not be loaded, but job management is still available.";
+      }
+
+      setError(nextError);
     } finally {
       setBusy(false);
     }
@@ -177,13 +207,10 @@ export function RecruiterDashboardPage() {
     setSelectedJob(job);
     setError(null);
     setMessage(null);
-    setBusy(true);
     try {
       await loadApplicationsForJob(job.job_id);
     } catch (chooseError) {
       setError(describeError(chooseError));
-    } finally {
-      setBusy(false);
     }
   };
 
