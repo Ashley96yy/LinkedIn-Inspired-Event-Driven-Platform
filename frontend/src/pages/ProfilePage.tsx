@@ -278,6 +278,36 @@ const MONTH_OPTIONS = [
   { value: "12", label: "December" },
 ];
 
+const LOCATION_OPTIONS = [
+  "San Jose, CA",
+  "San Francisco, CA",
+  "Seattle, WA",
+  "Austin, TX",
+  "New York, NY",
+  "Los Angeles, CA",
+  "Boston, MA",
+  "Chicago, IL",
+  "Remote",
+];
+
+const SKILL_OPTIONS = [
+  "Python",
+  "Java",
+  "JavaScript",
+  "TypeScript",
+  "React",
+  "Node.js",
+  "FastAPI",
+  "SQL",
+  "MySQL",
+  "MongoDB",
+  "Kafka",
+  "Docker",
+  "Kubernetes",
+  "AWS",
+  "Machine Learning",
+];
+
 const MIN_YEAR = 1950;
 const MAX_YEAR = new Date().getFullYear() + 5;
 const YEAR_OPTIONS = Array.from({ length: MAX_YEAR - MIN_YEAR + 1 }, (_, i) =>
@@ -331,7 +361,8 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
   const [headline, setHeadline] = useState(profile?.headline ?? "");
   const [about, setAbout] = useState(profile?.about ?? "");
   const [location, setLocation] = useState(locationDisplayValue(profile?.location));
-  const [skillsInput, setSkillsInput] = useState((profile?.skills ?? []).join(", "));
+  const [skills, setSkills] = useState<string[]>(profile?.skills ?? []);
+  const [customSkill, setCustomSkill] = useState("");
   const [phone, setPhone] = useState(profile?.phone ?? "");
   const [photoUrl, setPhotoUrl] = useState(profile?.profile_photo_url ?? "");
   const [experience, setExperience] = useState<ExperienceEntry[]>(() =>
@@ -448,12 +479,22 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
       prev.map((entry, idx) => (idx === i ? { ...entry, [field]: value } : entry)),
     );
 
+  const addSkill = (value: string) => {
+    const normalized = value.trim();
+    if (!normalized) return;
+    setSkills((prev) =>
+      prev.some((skill) => skill.toLowerCase() === normalized.toLowerCase())
+        ? prev
+        : [...prev, normalized],
+    );
+  };
+
+  const removeSkill = (value: string) => {
+    setSkills((prev) => prev.filter((skill) => skill !== value));
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const skills = skillsInput
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
     const experiencePayload = experience.map(({ currently_working_here, ...entry }) => ({
       company: entry.company,
       title: entry.title,
@@ -540,20 +581,75 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
             Location
             <input
               className="linkedin-input"
+              list="profile-location-options"
               onChange={(e) => setLocation(e.target.value)}
               placeholder="e.g. San Francisco, CA"
               value={location}
             />
+            <datalist id="profile-location-options">
+              {LOCATION_OPTIONS.map((option) => (
+                <option key={option} value={option} />
+              ))}
+            </datalist>
           </label>
-          <label className="linkedin-label">
-            Skills (comma-separated)
-            <input
-              className="linkedin-input"
-              onChange={(e) => setSkillsInput(e.target.value)}
-              placeholder="React, Python, SQL..."
-              value={skillsInput}
-            />
-          </label>
+          <div className="grid gap-2">
+            <label className="linkedin-label">
+              Skills
+              <select
+                className="linkedin-input"
+                defaultValue=""
+                onChange={(e) => {
+                  addSkill(e.target.value);
+                  e.target.value = "";
+                }}
+              >
+                <option value="">Select a common skill</option>
+                {SKILL_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {skills.map((skill) => (
+                <button
+                  className="linkedin-pill min-h-8 px-3 text-xs"
+                  key={skill}
+                  onClick={() => removeSkill(skill)}
+                  type="button"
+                >
+                  {skill} x
+                </button>
+              ))}
+              {skills.length === 0 ? (
+                <p className="text-xs font-semibold text-linkedin-muted">
+                  Add skills from the dropdown or enter your own below.
+                </p>
+              ) : null}
+            </div>
+            <label className="linkedin-label">
+              Add custom skill
+              <div className="flex gap-2">
+                <input
+                  className="linkedin-input"
+                  onChange={(e) => setCustomSkill(e.target.value)}
+                  placeholder="Type a custom skill"
+                  value={customSkill}
+                />
+                <button
+                  className="linkedin-secondary min-h-12 shrink-0 px-4"
+                  onClick={() => {
+                    addSkill(customSkill);
+                    setCustomSkill("");
+                  }}
+                  type="button"
+                >
+                  Add
+                </button>
+              </div>
+            </label>
+          </div>
           <label className="linkedin-label">
             Profile Photo URL
             <input
