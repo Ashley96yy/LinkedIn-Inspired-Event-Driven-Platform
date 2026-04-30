@@ -116,6 +116,9 @@ function friendlyError(payload: unknown, status: number, fallback: string): stri
   if (status === 403) {
     return "Your session is not authorized for that action.";
   }
+  if (status === 502 || status === 503 || status === 504) {
+    return "This service is temporarily unavailable. Please try again in a moment.";
+  }
 
   return raw;
 }
@@ -135,6 +138,7 @@ async function request<T>(
   path: string,
   init: RequestInit,
   options: RequestOptions = {},
+  _retried = false,
 ): Promise<T> {
   let response: Response;
   try {
@@ -152,6 +156,11 @@ async function request<T>(
         ? error.message
         : "Could not reach the backend service.";
     throw new ApiError(message, 0, error);
+  }
+
+  if (!_retried && (response.status === 502 || response.status === 503 || response.status === 504)) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return request<T>(service, path, init, options, true);
   }
 
   const payload = await parsePayload(response);
@@ -367,7 +376,7 @@ export const api = {
     );
   },
 
-  applicationsByMember(memberId: string, token: string, page = 1, pageSize = 20) {
+  applicationsByMember(memberId: string, token = "", page = 1, pageSize = 20) {
     return post<PaginatedApplications>(
       "application",
       "/applications/byMember",
@@ -380,7 +389,7 @@ export const api = {
     );
   },
 
-  applicationsByJob(jobId: string, token: string, page = 1, pageSize = 100) {
+  applicationsByJob(jobId: string, token = "", page = 1, pageSize = 100) {
     return post<PaginatedApplications>(
       "application",
       "/applications/byJob",
@@ -450,7 +459,7 @@ export const api = {
     );
   },
 
-  sendMessage(memberId: string, receiverId: string, text: string, token: string) {
+  sendMessage(memberId: string, receiverId: string, text: string, token = "") {
     return post<Message>(
       "message",
       "/messages/",
@@ -459,19 +468,19 @@ export const api = {
     );
   },
 
-  messageThreads(memberId: string, token: string) {
+  messageThreads(memberId: string, token = "") {
     return get<Thread[]>("message", "/messages/threads", { memberId, token });
   },
 
-  threadMessages(memberId: string, threadId: string, token: string) {
+  threadMessages(memberId: string, threadId: string, token = "") {
     return get<Message[]>("message", `/messages/threads/${threadId}`, { memberId, token });
   },
 
-  connectionRequests(memberId: string, token: string) {
+  connectionRequests(memberId: string, token = "") {
     return get<ConnectionRequest[]>("message", "/connections/requests", { memberId, token });
   },
 
-  listConnections(memberId: string, token: string) {
+  listConnections(memberId: string, token = "") {
     return get<Connection[]>("message", "/connections/", { memberId, token });
   },
 
@@ -483,7 +492,7 @@ export const api = {
     );
   },
 
-  createConnectionRequest(memberId: string, receiverId: string, token: string, message?: string) {
+  createConnectionRequest(memberId: string, receiverId: string, token = "", message?: string) {
     return post<ConnectionRequest>(
       "message",
       "/connections/requests",
@@ -492,7 +501,7 @@ export const api = {
     );
   },
 
-  updateConnectionRequest(memberId: string, requestId: string, status: string, token: string) {
+  updateConnectionRequest(memberId: string, requestId: string, status: string, token = "") {
     return put<ConnectionRequest>(
       "message",
       `/connections/requests/${requestId}`,

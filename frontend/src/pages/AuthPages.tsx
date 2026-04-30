@@ -295,6 +295,8 @@ function RecruiterLoginForm() {
 function MemberSignupForm() {
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -305,7 +307,7 @@ function MemberSignupForm() {
     setBusy(true);
     setMessage(null);
     try {
-      await signup(email, password);
+      await signup(email, password, firstName, lastName);
       navigate("/home", { replace: true });
     } catch (error) {
       setMessage(describeError(error));
@@ -317,6 +319,30 @@ function MemberSignupForm() {
   return (
     <>
       <form className="grid gap-4" onSubmit={submit}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="linkedin-label">
+            First name
+            <input
+              autoComplete="given-name"
+              className="linkedin-input"
+              onChange={(event) => setFirstName(event.currentTarget.value)}
+              required
+              type="text"
+              value={firstName}
+            />
+          </label>
+          <label className="linkedin-label">
+            Last name
+            <input
+              autoComplete="family-name"
+              className="linkedin-input"
+              onChange={(event) => setLastName(event.currentTarget.value)}
+              required
+              type="text"
+              value={lastName}
+            />
+          </label>
+        </div>
         <label className="linkedin-label">
           Email
           <input

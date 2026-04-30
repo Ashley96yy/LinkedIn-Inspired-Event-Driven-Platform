@@ -365,6 +365,7 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
   const [customSkill, setCustomSkill] = useState("");
   const [phone, setPhone] = useState(profile?.phone ?? "");
   const [photoUrl, setPhotoUrl] = useState(profile?.profile_photo_url ?? "");
+  const [resumeText, setResumeText] = useState(profile?.resume_text ?? "");
   const [experience, setExperience] = useState<ExperienceEntry[]>(() =>
     (profile?.experience ?? []).map((e) => {
       const entry = e as Record<string, unknown>;
@@ -511,6 +512,7 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
       skills,
       phone: phone.trim() || undefined,
       profile_photo_url: photoUrl.trim() || undefined,
+      resume_text: resumeText.trim() || undefined,
       experience: experiencePayload.length > 0 ? experiencePayload : undefined,
       education: education.length > 0 ? education : undefined,
     });
@@ -658,6 +660,16 @@ function EditProfileModal({ profile, busy, onSave, onClose }: EditProfileModalPr
               placeholder="https://example.com/photo.jpg"
               type="url"
               value={photoUrl}
+            />
+          </label>
+          <label className="linkedin-label">
+            Resume / Summary
+            <textarea
+              className="linkedin-textarea"
+              onChange={(e) => setResumeText(e.target.value)}
+              placeholder="Paste your resume or write a professional summary..."
+              rows={4}
+              value={resumeText}
             />
           </label>
 

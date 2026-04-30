@@ -17,7 +17,7 @@ interface AuthContextValue {
   session: Session | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<Session>;
-  signup: (email: string, password: string) => Promise<Session>;
+  signup: (email: string, password: string, firstName: string, lastName: string) => Promise<Session>;
   recruiterLogin: (email: string, password: string) => Promise<Session>;
   recruiterSignup: (payload: {
     firstName: string;
@@ -50,14 +50,6 @@ function persistSession(session: Session | null) {
   }
 }
 
-function namePartsFromEmail(email: string): { firstName: string; lastName: string } {
-  const displayName = displayNameFromEmail(email);
-  const [firstName, ...rest] = displayName.split(" ").filter(Boolean);
-  return {
-    firstName: firstName || "LinkedIn",
-    lastName: rest.join(" ") || "Member",
-  };
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => {
@@ -101,12 +93,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signup = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, firstName: string, lastName: string) => {
       const trimmedEmail = email.trim();
-      const { firstName, lastName } = namePartsFromEmail(trimmedEmail);
       await api.createMember({
-        first_name: firstName,
-        last_name: lastName,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
         email: trimmedEmail,
         password,
         headline: "LinkedIn member",
@@ -185,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setApiSessionMemberId(session?.role === "member" ? session.id : null);
     if (session?.role === "member" && !session.profile) {
-      void refreshMemberProfile();
+      void refreshMemberProfile().catch(() => {});
     }
   }, [refreshMemberProfile, session]);
 
