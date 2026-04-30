@@ -32,8 +32,8 @@ export function NetworkPage() {
     if (!session) return;
     try {
       const [reqs, conns] = await Promise.all([
-        api.connectionRequests(session.id),
-        api.listConnections(session.id),
+        api.connectionRequests(session.id, session.token),
+        api.listConnections(session.id, session.token),
       ]);
       setRequests(reqs);
       setConnections(conns);
@@ -85,7 +85,7 @@ export function NetworkPage() {
     setMessage(null);
     setError(null);
     try {
-      await api.updateConnectionRequest(session.id, requestId, status);
+      await api.updateConnectionRequest(session.id, requestId, status, session.token);
       await loadRequests();
       setMessage(status === "accepted" ? "Connection request accepted." : "Connection request ignored.");
     } catch (err) {
@@ -119,7 +119,7 @@ export function NetworkPage() {
     setError(null);
     setConnecting((prev) => ({ ...prev, [memberId]: true }));
     try {
-      await api.createConnectionRequest(session.id, memberId);
+      await api.createConnectionRequest(session.id, memberId, session.token);
       await loadRequests();
       setSentIds((prev) => new Set([...prev, memberId]));
       setSearchResults((current) => current.filter((member) => member.member_id !== memberId));
