@@ -278,9 +278,7 @@ def update_application_status(
             "hired": set(),
         }
         if status not in allowed_transitions.get(old_status, set()):
-            raise ValueError(
-                f"Invalid status transition: {old_status} -> {status}"
-            )
+            raise ValueError(f"Invalid status transition: {old_status} -> {status}")
 
         cursor.execute(
             """
