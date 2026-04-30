@@ -17,7 +17,14 @@ interface AuthContextValue {
   session: Session | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<Session>;
-  signup: (email: string, password: string) => Promise<Session>;
+  signup: (payload: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+    location: string;
+    headline: string;
+  }) => Promise<Session>;
   recruiterLogin: (email: string, password: string) => Promise<Session>;
   recruiterSignup: (payload: {
     firstName: string;
@@ -101,18 +108,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signup = useCallback(
-    async (email: string, password: string) => {
-      const trimmedEmail = email.trim();
-      const { firstName, lastName } = namePartsFromEmail(trimmedEmail);
+    async (payload: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      password: string;
+      location: string;
+      headline: string;
+    }) => {
+      const trimmedEmail = payload.email.trim();
       await api.createMember({
-        first_name: firstName,
-        last_name: lastName,
+        first_name: payload.firstName.trim(),
+        last_name: payload.lastName.trim(),
         email: trimmedEmail,
-        password,
-        headline: "LinkedIn member",
+        password: payload.password,
+        location: payload.location.trim(),
+        headline: payload.headline.trim(),
         skills: [],
       });
-      return login(trimmedEmail, password);
+      return login(trimmedEmail, payload.password);
     },
     [login],
   );

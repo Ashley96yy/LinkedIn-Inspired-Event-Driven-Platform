@@ -119,7 +119,7 @@ export function JobsPage() {
         cover_letter: coverLetter.trim() || undefined,
         answers: { source: "frontend" },
         idempotency_key: createIdempotencyKey("application"),
-      });
+      }, session.token);
       setCoverLetter("");
       setMessage("Application submitted successfully!");
     } catch (applyError) {
@@ -142,8 +142,8 @@ export function JobsPage() {
   };
 
   return (
-    <div className="grid grid-cols-[minmax(0,0.95fr)_minmax(360px,0.62fr)] gap-6 max-lg:grid-cols-1">
-      <section className="grid gap-5">
+    <div className="grid h-[calc(100vh-120px)] grid-cols-[minmax(0,0.8fr)_minmax(360px,1.2fr)] gap-6 overflow-hidden max-lg:h-auto max-lg:grid-cols-1">
+      <section className="grid content-start gap-5 overflow-y-auto pr-2">
         <form className="linkedin-card p-5" onSubmit={searchJobs}>
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
@@ -280,8 +280,8 @@ export function JobsPage() {
         </section>
       </section>
 
-      <aside className="sticky top-24 self-start max-lg:static">
-        <section className="linkedin-card p-5">
+      <aside className="sticky top-0 self-start overflow-y-auto max-lg:static">
+        <section className="linkedin-card min-h-full p-5">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold text-linkedin-text">Job detail</h2>

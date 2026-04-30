@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Loader2, Mail, Send } from "lucide-react";
+import { Loader2, Mail, Search, Send, User } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { EmptyState } from "../components/EmptyState";
 import { Feedback } from "../components/Feedback";
@@ -27,12 +27,31 @@ export function MessagesPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [peopleSearch, setPeopleSearch] = useState("");
+  const [peopleResults, setPeopleResults] = useState<MemberProfile[]>([]);
+  const [searchingPeople, setSearchingPeople] = useState(false);
 
   const displayMember = useCallback(
     (memberId: string) =>
       profiles[memberId] ? memberDisplayName(profiles[memberId]) : shortId(memberId),
     [profiles],
   );
+
+  const searchPeople = useCallback(async (query: string) => {
+    if (!session || query.length < 2) {
+      setPeopleResults([]);
+      return;
+    }
+    setSearchingPeople(true);
+    try {
+      const results = await api.searchMembers({ keyword: query, limit: 5 }, session.token);
+      setPeopleResults(results.filter(p => p.member_id !== session.id));
+    } catch (err) {
+      console.error("People search failed", err);
+    } finally {
+      setSearchingPeople(false);
+    }
+  }, [session]);
 
   const resolveMembers = useCallback(
     async (memberIds: string[]) => {
@@ -62,7 +81,7 @@ export function MessagesPage() {
     if (!session) return;
     setError(null);
     try {
-      const result = await api.messageThreads(session.id);
+      const result = await api.messageThreads(session.id, session.token);
       setThreads(result);
       setSelectedThreadId((current) => current ?? result[0]?.thread_id ?? null);
     } catch (loadError) {
@@ -75,7 +94,7 @@ export function MessagesPage() {
       if (!session) return;
       setError(null);
       try {
-        const result = await api.threadMessages(session.id, threadId);
+        const result = await api.threadMessages(session.id, threadId, session.token);
         setMessages([...result].reverse());
       } catch (loadError) {
         setError(describeError(loadError));
@@ -89,8 +108,21 @@ export function MessagesPage() {
   }, [loadThreads]);
 
   useEffect(() => {
-    if (selectedThreadId) void loadMessages(selectedThreadId);
-  }, [loadMessages, selectedThreadId]);
+    if (selectedThreadId) {
+      void loadMessages(selectedThreadId);
+      // Sync receiverId with the other participant in the thread
+      const thread = threads.find((t) => t.thread_id === selectedThreadId);
+      if (thread) {
+        const partnerId = thread.participant_ids.find((id) => id !== session?.id);
+        if (partnerId) {
+          setReceiverId(partnerId);
+        } else if (thread.participant_ids.includes(session?.id ?? "")) {
+          // Self-thread
+          setReceiverId(session?.id ?? "");
+        }
+      }
+    }
+  }, [loadMessages, selectedThreadId, threads, session?.id]);
 
   useEffect(() => {
     const memberId = searchParams.get("member");
@@ -117,7 +149,13 @@ export function MessagesPage() {
     setMessage(null);
     setError(null);
     try {
-      const sent = await api.sendMessage(session.id, receiverId.trim(), text.trim());
+      const targetId = receiverId.trim();
+      if (!targetId) {
+        setError("Please select a recipient.");
+        setBusy(false);
+        return;
+      }
+      const sent = await api.sendMessage(session.id, targetId, text.trim(), session.token);
       setMessage("Message sent.");
       setText("");
       setReceiverId("");
@@ -132,129 +170,241 @@ export function MessagesPage() {
   };
 
   return (
-    <div className="grid grid-cols-[330px_minmax(0,1fr)] gap-6 max-lg:grid-cols-1">
-      <aside className="linkedin-card self-start p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-linkedin-text">Messaging</h1>
-          <Mail className="h-6 w-6 text-linkedin-blue" />
-        </div>
-        <div className="grid gap-2">
-          {threads.map((thread) => (
-            (() => {
-              const participantIds = thread.participant_ids.filter(
-                (memberId) => memberId !== session?.id,
-              );
-              const primaryId = participantIds[0] ?? thread.participant_ids[0];
-              return (
+    <div className="flex h-[calc(100vh-120px)] overflow-hidden rounded-xl border border-linkedin-border bg-white shadow-xl">
+      {/* ── Sidebar (Thread List + Search) ─────────────────────────────────── */}
+      <aside className="flex w-[380px] flex-col border-r border-linkedin-border bg-neutral-50">
+        {/* Sidebar Header */}
+        <header className="flex items-center justify-between border-b border-linkedin-border bg-white px-5 py-4">
+          <div className="flex items-center gap-3">
+            <MemberAvatar
+              name={session?.displayName ?? "Me"}
+              profile={session?.profile}
+              size="md"
+            />
+            <h2 className="text-xl font-bold text-linkedin-text">Messaging</h2>
+          </div>
+          <button className="linkedin-ghost h-9 w-9 p-0" title="New Message">
+            <Mail className="h-5 w-5" />
+          </button>
+        </header>
+
+        {/* Integrated People Search */}
+        <div className="border-b border-linkedin-border bg-white p-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-linkedin-muted" />
+            <input
+              className="linkedin-input pl-10 text-sm focus:ring-1"
+              onChange={(event) => {
+                const val = event.target.value;
+                setPeopleSearch(val);
+                void searchPeople(val);
+              }}
+              placeholder="Search for people..."
+              value={peopleSearch}
+            />
+          </div>
+          {peopleResults.length > 0 && (
+            <div className="absolute z-50 mt-1 w-[354px] rounded-lg border border-linkedin-border bg-white p-2 shadow-2xl">
+              {peopleResults.map((person) => (
                 <button
-                  className={`flex items-center gap-3 rounded-lg border p-3 text-left transition ${
-                    selectedThreadId === thread.thread_id
-                      ? "border-linkedin-blue bg-linkedin-blue-light"
-                      : "border-linkedin-border bg-white hover:border-linkedin-blue"
-                  }`}
-                  key={thread.thread_id}
-                  onClick={() => setSelectedThreadId(thread.thread_id)}
+                  className="flex w-full items-center gap-3 rounded p-2 text-left hover:bg-linkedin-blue-light"
+                  key={person.member_id}
+                  onClick={() => {
+                    setReceiverId(person.member_id);
+                    setPeopleSearch("");
+                    setPeopleResults([]);
+                    const existing = threads.find((t) => t.participant_ids.includes(person.member_id));
+                    if (existing) {
+                      setSelectedThreadId(existing.thread_id);
+                    } else {
+                      setSelectedThreadId(null);
+                      setMessages([]);
+                    }
+                  }}
                   type="button"
                 >
-                  <MemberAvatar
-                    name={primaryId ? displayMember(primaryId) : "LinkedIn Member"}
-                    profile={primaryId ? profiles[primaryId] : null}
-                    size="sm"
-                  />
+                  <MemberAvatar profile={person} size="sm" />
                   <div className="min-w-0">
-                    <p className="truncate font-bold text-linkedin-text">
-                      {participantIds.length > 0
-                        ? participantIds.map(displayMember).join(", ")
-                        : "Saved thread"}
+                    <p className="truncate text-sm font-bold text-linkedin-text">
+                      {memberDisplayName(person)}
                     </p>
-                    <p className="truncate text-sm font-semibold text-linkedin-muted">
-                      {thread.participant_ids.length} participants
+                    <p className="truncate text-xs text-linkedin-muted">
+                      {person.headline ?? person.location}
                     </p>
                   </div>
                 </button>
-              );
-            })()
-          ))}
-          {threads.length === 0 ? <EmptyState>No message threads yet.</EmptyState> : null}
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Thread List */}
+        <div className="flex-1 overflow-y-auto">
+          {threads.map((thread) => {
+            const participantIds = thread.participant_ids.filter((id) => id !== session?.id);
+            const primaryId = participantIds[0] ?? thread.participant_ids[0];
+            const isSelected = selectedThreadId === thread.thread_id;
+
+            return (
+              <button
+                className={`flex w-full items-center gap-3 border-b border-linkedin-border/50 px-5 py-4 text-left transition-colors ${
+                  isSelected ? "bg-white shadow-inner" : "hover:bg-white"
+                }`}
+                key={thread.thread_id}
+                onClick={() => setSelectedThreadId(thread.thread_id)}
+                type="button"
+              >
+                <div className="relative">
+                  <MemberAvatar
+                    name={primaryId ? displayMember(primaryId) : "LinkedIn Member"}
+                    profile={primaryId ? profiles[primaryId] : null}
+                    size="md"
+                  />
+                  {isSelected && (
+                    <div className="absolute -left-5 top-0 h-12 w-1.5 rounded-r bg-linkedin-blue" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p
+                      className={`truncate text-sm font-bold ${
+                        isSelected ? "text-linkedin-blue" : "text-linkedin-text"
+                      }`}
+                    >
+                      {participantIds.length > 0
+                        ? participantIds.map(displayMember).join(", ")
+                        : "Self (Saved)"}
+                    </p>
+                    <span className="shrink-0 text-[10px] font-semibold uppercase text-linkedin-muted">
+                      {thread.thread_id.slice(0, 5)}
+                    </span>
+                  </div>
+                  <p className="truncate text-xs font-semibold text-linkedin-muted">
+                    {thread.participant_ids.length} participants
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+          {threads.length === 0 ? (
+            <div className="p-10 text-center">
+              <EmptyState>No conversations yet.</EmptyState>
+            </div>
+          ) : null}
         </div>
       </aside>
 
-      <section className="grid gap-5">
-        <Feedback message={message} />
-        <Feedback message={error} tone="error" />
+      {/* ── Chat Window ────────────────────────────────────────────────────── */}
+      <main className="flex flex-1 flex-col bg-[#f0f2f5]">
+        {(selectedThreadId || receiverId) ? (
+          (() => {
+            const currentThread = threads.find((t) => t.thread_id === selectedThreadId);
+            const partnerId = selectedThreadId
+              ? currentThread?.participant_ids.find((id) => id !== session?.id)
+              : receiverId;
+            const partnerProfile = partnerId ? profiles[partnerId] : null;
 
-        <section className="linkedin-card grid min-h-[420px] content-between p-5">
-          <div className="grid gap-3">
-            {messages.map((item) => {
-              const mine = item.sender_id === session?.id;
-              const sender = profiles[item.sender_id];
-              return (
-                <div
-                  className={`flex items-end gap-2 ${mine ? "flex-row-reverse" : "justify-start"}`}
-                  key={item.message_id}
-                >
-                  <MemberAvatar
-                    name={displayMember(item.sender_id)}
-                    profile={sender}
-                    size="sm"
-                  />
-                  <div
-                    className={`max-w-[72%] rounded-lg px-4 py-3 ${
-                      mine
-                        ? "bg-linkedin-blue text-white"
-                        : "border border-linkedin-border bg-white text-linkedin-text"
-                    }`}
-                  >
-                    <p
-                      className={`mb-1 text-xs font-bold ${
-                        mine ? "text-white/85" : "text-linkedin-muted"
-                      }`}
-                    >
-                      {displayMember(item.sender_id)}
-                    </p>
-                    <p className="text-sm">{item.text}</p>
-                    <p
-                      className={`mt-2 text-xs font-semibold ${
-                        mine ? "text-white/80" : "text-linkedin-muted"
-                      }`}
-                    >
-                      {formatDate(item.timestamp)}
-                    </p>
+            return (
+              <>
+                {/* Chat Header */}
+                <header className="flex items-center justify-between border-b border-linkedin-border bg-white px-5 py-3 shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <MemberAvatar
+                      name={partnerId ? displayMember(partnerId) : "Chat"}
+                      profile={partnerProfile}
+                      size="sm"
+                    />
+                    <div>
+                      <h3 className="text-sm font-bold text-linkedin-text">
+                        {partnerId ? displayMember(partnerId) : (selectedThreadId ? "Saved Messages" : "New Conversation")}
+                      </h3>
+                      <p className="text-[10px] font-bold uppercase text-linkedin-success">Online</p>
+                    </div>
+                  </div>
+                </header>
+
+                {/* Messages Area */}
+                <div className="flex-1 overflow-y-auto bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] p-6">
+                  <div className="mx-auto flex max-w-4xl flex-col gap-4">
+                    {messages.map((item) => {
+                      const isMine = item.sender_id === session?.id;
+                      return (
+                        <div
+                          className={`flex ${isMine ? "justify-end" : "justify-start"}`}
+                          key={item.message_id}
+                        >
+                          <div
+                            className={`relative max-w-[85%] rounded-2xl px-4 py-2.5 shadow-sm ${
+                              isMine
+                                ? "rounded-tr-none bg-linkedin-blue text-white"
+                                : "rounded-tl-none bg-white text-linkedin-text"
+                            }`}
+                          >
+                            {!isMine && (
+                              <p className="mb-0.5 text-[10px] font-bold text-linkedin-blue">
+                                {displayMember(item.sender_id)}
+                              </p>
+                            )}
+                            <p className="text-sm leading-relaxed">{item.text}</p>
+                            <div className="mt-1 flex items-center justify-end gap-1 opacity-70">
+                              <p className={`text-[10px] font-bold ${isMine ? "text-white" : "text-linkedin-muted"}`}>
+                                {formatDate(item.timestamp)}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {messages.length === 0 && (
+                      <div className="mx-auto mt-20 rounded-lg bg-white/80 px-4 py-2 text-xs font-bold text-linkedin-muted shadow-sm">
+                        No messages yet. Say hello!
+                      </div>
+                    )}
                   </div>
                 </div>
-              );
-            })}
-            {messages.length === 0 ? <EmptyState>Select or start a thread.</EmptyState> : null}
-          </div>
-        </section>
 
-        <form className="linkedin-card grid gap-4 p-5" onSubmit={submit}>
-          <div className="grid grid-cols-[minmax(0,0.45fr)_minmax(0,1fr)_auto] gap-3 max-lg:grid-cols-1">
-            <label className="linkedin-label">
-              Receiver member ID
-              <input
-                className="linkedin-input"
-                onChange={(event) => setReceiverId(event.currentTarget.value)}
-                required
-                value={receiverId}
-              />
-            </label>
-            <label className="linkedin-label">
-              Message
-              <input
-                className="linkedin-input"
-                onChange={(event) => setText(event.currentTarget.value)}
-                required
-                value={text}
-              />
-            </label>
-            <button className="linkedin-primary self-end" disabled={busy} type="submit">
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
-              Send
-            </button>
+                {/* Input Bar */}
+                <footer className="border-t border-linkedin-border bg-neutral-50 px-5 py-4">
+                  <Feedback message={message} />
+                  <Feedback message={error} tone="error" />
+                  <form className="mx-auto flex max-w-4xl items-center gap-3" onSubmit={submit}>
+                    <div className="flex-1">
+                      <input
+                        className="linkedin-input min-h-[48px] w-full rounded-full border-none px-6 shadow-sm focus:ring-2 focus:ring-linkedin-blue/20"
+                        onChange={(e) => setText(e.target.value)}
+                        placeholder="Type a message..."
+                        required
+                        value={text}
+                      />
+                    </div>
+                    <button
+                      className="flex h-12 w-12 items-center justify-center rounded-full bg-linkedin-blue text-white shadow-lg transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
+                      disabled={busy || !text.trim()}
+                      type="submit"
+                    >
+                      {busy ? (
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                      ) : (
+                        <Send className="h-5 w-5" />
+                      )}
+                    </button>
+                  </form>
+                </footer>
+              </>
+            );
+          })()
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center bg-[#f0f2f5] p-10 text-center">
+            <div className="mb-6 rounded-full bg-white p-8 shadow-xl">
+              <Mail className="h-16 w-16 text-linkedin-blue opacity-20" />
+            </div>
+            <h2 className="text-2xl font-bold text-linkedin-text">Your Messages</h2>
+            <p className="mt-2 max-w-md text-sm font-medium text-linkedin-muted">
+              Select a conversation from the sidebar or search for someone to start a new chat.
+            </p>
           </div>
-        </form>
-      </section>
+        )}
+      </main>
     </div>
   );
 }
