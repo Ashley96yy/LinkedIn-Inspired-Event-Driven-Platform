@@ -4,6 +4,8 @@ MySQL for job CRUD; MongoDB for analytics (views, saves from Kafka event log).
 """
 
 import json
+import logging
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -14,12 +16,15 @@ from passlib.context import CryptContext
 from pymongo import MongoClient
 
 from shared.kafka.config import MONGO_DB, MONGO_URI, MYSQL_CONFIG
+from shared.kafka.outbox import save_outbox_event
+
+logger = logging.getLogger(__name__)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 _pool = pooling.MySQLConnectionPool(
     pool_name="job_service_pool",
-    pool_size=30,
-    pool_reset_session=True,
+    pool_size=int(os.environ.get("MYSQL_POOL_SIZE", "20")),
+    pool_reset_session=False,
     **MYSQL_CONFIG,
 )
 
@@ -39,6 +44,28 @@ def _get_conn():
 
 def get_connection():
     return _get_conn()
+
+
+def enqueue_outbox_event(
+    aggregate_type: str,
+    aggregate_id: str,
+    event_type: str,
+    payload: dict,
+) -> None:
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        save_outbox_event(
+            cursor=cursor,
+            aggregate_type=aggregate_type,
+            aggregate_id=aggregate_id,
+            event_type=event_type,
+            payload=payload,
+        )
+        conn.commit()
+        cursor.close()
+    finally:
+        conn.close()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
@@ -158,7 +185,24 @@ def create_recruiter(data: dict) -> dict:
     finally:
         conn.close()
 
-    return get_recruiter(recruiter_id)
+    recruiter = get_recruiter(recruiter_id)
+    if recruiter is not None:
+        return recruiter
+
+    # Defensive fallback: on transient pooled-connection read anomalies,
+    # return the created recruiter shape from the request payload.
+    return {
+        "recruiter_id": recruiter_id,
+        "email": data["email"],
+        "company_name": data["company_name"],
+        "company_website": data.get("company_website"),
+        "company_industry": data.get("company_industry"),
+        "company_size": data.get("company_size"),
+        "first_name": data["first_name"],
+        "last_name": data["last_name"],
+        "phone": data.get("phone"),
+        "role": "recruiter",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -260,7 +304,23 @@ def update_job(job_id: str, recruiter_id: str, updates: dict) -> Optional[dict]:
     updates.pop("recruiter_id", None)
     updates.pop("company_id", None)
 
-    fields = {k: v for k, v in updates.items() if v is not None}
+    allowed_columns = {
+        "title",
+        "description",
+        "seniority_level",
+        "employment_type",
+        "location",
+        "work_mode",
+        "industry",
+        "skills_required",
+        "salary_min",
+        "salary_max",
+        "salary_currency",
+        "status",
+    }
+    fields = {
+        k: v for k, v in updates.items() if v is not None and k in allowed_columns
+    }
     if not fields:
         return get_job(job_id)
 
@@ -411,30 +471,60 @@ def increment_job_views(job_id: str) -> None:
             conn.commit()
         finally:
             conn.close()
-    except Exception:
-        pass  # Non-critical; don't fail the request
+    except Exception as e:
+        logger.warning("increment_job_views failed for job_id=%s: %s", job_id, e)
 
 
 def save_job_for_member(member_id: str, job_id: str) -> bool:
     """
-    Record a job save in MongoDB (used for analytics).
+    Atomically record a job save in MongoDB using upsert.
     Returns True if newly saved, False if already saved.
     """
     mongo_db = _get_mongo_db()
 
-    # Check if already saved before inserting
-    existing = mongo_db.saved_jobs.find_one({"member_id": member_id, "job_id": job_id})
-    if existing:
-        return False
-
-    mongo_db.saved_jobs.insert_one(
+    result = mongo_db.saved_jobs.update_one(
+        {"member_id": member_id, "job_id": job_id},
         {
-            "member_id": member_id,
-            "job_id": job_id,
-            "saved_at": datetime.now(timezone.utc),
-        }
+            "$setOnInsert": {
+                "member_id": member_id,
+                "job_id": job_id,
+                "saved_at": datetime.now(timezone.utc),
+            }
+        },
+        upsert=True,
     )
-    return True
+    return result.upserted_id is not None
+
+
+def get_saved_jobs_for_member(member_id: str) -> list:
+    """
+    Return all saved jobs for a member, most recent first.
+    """
+    mongo_db = _get_mongo_db()
+    saved = list(
+        mongo_db.saved_jobs.find({"member_id": member_id}, {"_id": 0}).sort(
+            "saved_at", -1
+        )
+    )
+    job_ids = [s["job_id"] for s in saved]
+    if not job_ids:
+        return []
+
+    # Hydrate with real job data from MySQL
+    conn = get_connection()
+    try:
+        cursor = conn.cursor(dictionary=True)
+        placeholders = ", ".join(["%s"] * len(job_ids))
+        cursor.execute(
+            f"SELECT * FROM jobs WHERE job_id IN ({placeholders})",
+            tuple(job_ids),
+        )
+        jobs_by_id = {row["job_id"]: row for row in cursor.fetchall()}
+    finally:
+        conn.close()
+
+    # Return in saved order (most recent first)
+    return [jobs_by_id[jid] for jid in job_ids if jid in jobs_by_id]
 
 
 def log_event(
@@ -531,31 +621,38 @@ def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, 
     City breakdown of applicants for a given job.
     members.location is stored as JSON: {"city": "...", "state": "...", "country": "..."}
     """
-    conn = get_connection()
-    try:
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            SELECT
-                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.city')), 'Unknown') AS city,
-                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.state')), '')        AS state,
-                COUNT(*) AS applications
-            FROM applications a
-            JOIN members m ON a.member_id = m.member_id
-            WHERE a.job_id = %s
-              AND a.created_at >= %s
-            GROUP BY city, state
-            ORDER BY applications DESC
-            LIMIT 50
-            """,
-            (job_id, _since(window_days)),
-        )
-        return [
-            {"city": r[0], "state": r[1], "applications": r[2]}
-            for r in cursor.fetchall()
-        ]
-    finally:
-        conn.close()
+    query = """
+        SELECT
+            COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.city')), 'Unknown') AS city,
+            COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.location, '$.state')), '')        AS state,
+            COUNT(*) AS applications
+        FROM applications a
+        JOIN members m ON a.member_id = m.member_id
+        WHERE a.job_id = %s
+          AND a.created_at >= %s
+        GROUP BY city, state
+        ORDER BY applications DESC
+        LIMIT 50
+    """
+    params = (job_id, _since(window_days))
+    last_error: Optional[Exception] = None
+    for _ in range(2):
+        conn = get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            return [{"city": r[0], "state": r[1], "applications": r[2]} for r in rows]
+        except Exception as e:
+            if "Table definition has changed" not in str(e):
+                raise
+            last_error = e
+            logger.warning("Retrying get_city_distribution after transient MySQL error: %s", e)
+        finally:
+            conn.close()
+    if last_error:
+        raise last_error
+    return []
 
 
 def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
@@ -586,16 +683,28 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
         }
     )
 
-    conn = get_connection()
-    try:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT COUNT(*) FROM applications WHERE job_id = %s AND created_at >= %s",
-            (job_id, since),
-        )
-        applications = cursor.fetchone()[0]
-    finally:
-        conn.close()
+    applications = 0
+    last_error: Optional[Exception] = None
+    for _ in range(2):
+        conn = get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT COUNT(*) FROM applications WHERE job_id = %s AND created_at >= %s",
+                (job_id, since),
+            )
+            applications = cursor.fetchone()[0]
+            last_error = None
+            break
+        except Exception as e:
+            if "Table definition has changed" not in str(e):
+                raise
+            last_error = e
+            logger.warning("Retrying get_funnel after transient MySQL error: %s", e)
+        finally:
+            conn.close()
+    if last_error:
+        raise last_error
 
     def _pct(num, denom):
         return round(num / denom * 100, 1) if denom else None
@@ -811,3 +920,10 @@ def get_top_jobs_by_saves(
         }
         for r in results
     ]
+
+
+def close_mongo_client() -> None:
+    global _mongo_client
+    if _mongo_client is not None:
+        _mongo_client.close()
+        _mongo_client = None

@@ -123,7 +123,11 @@ CREATE TABLE IF NOT EXISTS connection_requests (
         ON DELETE CASCADE,
     CONSTRAINT fk_connreq_receiver
         FOREIGN KEY (receiver_id) REFERENCES members(member_id)
-        ON DELETE CASCADE
+        ON DELETE CASCADE,
+    UNIQUE KEY uq_pending_req (
+        (CASE WHEN status = 'pending' THEN requester_id ELSE NULL END),
+        (CASE WHEN status = 'pending' THEN receiver_id ELSE NULL END)
+    )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
@@ -158,4 +162,19 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     idempotency_key VARCHAR(255)  NOT NULL,
     created_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (idempotency_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- outbox_events
+-- Stores events to be reliably published to Kafka
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS outbox_events (
+    event_id        VARCHAR(64)   NOT NULL,
+    aggregate_type  VARCHAR(255)  NOT NULL,
+    aggregate_id    VARCHAR(64)   NOT NULL,
+    event_type      VARCHAR(255)  NOT NULL,
+    payload         JSON          NOT NULL,
+    created_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at    TIMESTAMP     NULL,
+    PRIMARY KEY (event_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

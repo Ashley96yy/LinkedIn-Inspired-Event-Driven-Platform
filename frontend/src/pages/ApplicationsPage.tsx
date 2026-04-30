@@ -33,10 +33,10 @@ export function ApplicationsPage() {
     setBusy(true);
     setMessage(null);
     try {
-      const response = await api.applicationsByMember(session.id);
+      const response = await api.applicationsByMember(session.id, session.token);
       setApplications(response.items);
       const ids = Array.from(new Set(response.items.map((item) => item.job_id))).slice(0, 20);
-      const loaded = await Promise.allSettled(ids.map((id) => api.getJob(id)));
+      const loaded = await Promise.allSettled(ids.map((id) => api.getJob(id, session.token)));
       const next: Record<string, JobMeta> = {};
       loaded.forEach((result) => {
         if (result.status === "fulfilled") {

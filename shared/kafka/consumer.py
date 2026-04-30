@@ -99,9 +99,11 @@ class KafkaConsumer:
         logger.info("Consumer shut down cleanly.")
 
     def _handle_message(self, msg) -> None:
-        print(
-            f">>> MESSAGE RECEIVED: topic={msg.topic()} partition={msg.partition()} offset={msg.offset()}",
-            flush=True,
+        logger.debug(
+            "Message received: topic=%s partition=%s offset=%s",
+            msg.topic(),
+            msg.partition(),
+            msg.offset(),
         )
         """Deserialize, validate, idempotency-check, call handler, commit."""
         msg_key = f"{msg.topic()}-{msg.partition()}-{msg.offset()}"

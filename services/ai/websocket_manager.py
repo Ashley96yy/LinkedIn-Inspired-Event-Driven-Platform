@@ -1,89 +1,104 @@
 """
 WebSocket connection manager for streaming AI task progress to the UI.
 
-Keeps a registry of active task_id → list-of-WebSocket connections.
-Supervisor calls broadcast() after each step to push updates.
+Architecture (cross-container safe):
+  - The AI *worker* container calls `publish_progress(task_id, message)` which
+    writes to Redis channel  ai_task:<task_id>.
+  - The AI *API* container receives WebSocket connections. For each connection
+    it spawns an asyncio task that subscribes to the same Redis channel and
+    forwards messages to the client.
+  - Because Redis is the bus, the worker and API can live in separate containers
+    (or even replicas) without any shared in-process state.
+
+The legacy broadcast_sync() stub is kept for backward compatibility: if
+Redis is unavailable it is a no-op, which is safe because the client polls
+/ai/tasks/status as a fallback.
 """
 
 from __future__ import annotations
 
-import asyncio
+import json
 import logging
+import os
 from typing import Any
+
+import redis.asyncio as aioredis
+import redis as sync_redis
 
 from fastapi import WebSocket
 
 logger = logging.getLogger(__name__)
 
+_REDIS_HOST = os.getenv("REDIS_HOST", "localhost")
+_REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
 
-class WebSocketManager:
-    """Thread-safe per-task WebSocket connection pool."""
+# ─── Sync client used by the worker (non-async context) ─────────────────────
 
-    def __init__(self) -> None:
-        self._connections: dict[str, list[WebSocket]] = {}
-        self._lock = asyncio.Lock()
+_sync_redis: sync_redis.Redis | None = None
 
-    async def connect(self, task_id: str, ws: WebSocket) -> None:
-        await ws.accept()
-        async with self._lock:
-            self._connections.setdefault(task_id, []).append(ws)
-        logger.info("WS connected: task_id=%s", task_id)
 
-    async def disconnect(self, task_id: str, ws: WebSocket) -> None:
-        async with self._lock:
-            if task_id in self._connections:
-                try:
-                    self._connections[task_id].remove(ws)
-                except ValueError:
-                    pass
-                if not self._connections[task_id]:
-                    del self._connections[task_id]
-        logger.info("WS disconnected: task_id=%s", task_id)
+def _get_sync_redis() -> sync_redis.Redis:
+    global _sync_redis
+    if _sync_redis is None:
+        _sync_redis = sync_redis.Redis(
+            host=_REDIS_HOST, port=_REDIS_PORT, decode_responses=True
+        )
+    return _sync_redis
 
-    async def broadcast(self, task_id: str, message: dict[str, Any]) -> None:
-        """Send a JSON message to all connections for a given task_id."""
-        async with self._lock:
-            conns = list(self._connections.get(task_id, []))
 
-        if not conns:
-            return
+def publish_progress(task_id: str, message: dict[str, Any]) -> None:
+    """
+    Called by the Kafka worker (sync context) to publish a progress event.
+    Any API container subscribed to this channel will forward it to the client.
+    """
+    try:
+        r = _get_sync_redis()
+        r.publish(f"ai_task:{task_id}", json.dumps(message))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Redis publish failed for task=%s: %s", task_id, e)
 
-        dead: list[WebSocket] = []
-        for ws in conns:
+
+# ─── Async helpers used by the FastAPI WebSocket endpoint ───────────────────
+
+
+async def forward_redis_to_ws(task_id: str, ws: WebSocket) -> None:
+    """
+    Subscribe to the Redis channel for task_id and forward each published
+    message as JSON to the WebSocket. Returns when the task reaches a
+    terminal state or the client disconnects.
+    """
+    TERMINAL = {"completed", "awaiting_approval", "failed", "cancelled"}
+    client = aioredis.Redis(host=_REDIS_HOST, port=_REDIS_PORT, decode_responses=True)
+    pubsub = client.pubsub()
+    await pubsub.subscribe(f"ai_task:{task_id}")
+
+    try:
+        async for raw in pubsub.listen():
+            if raw["type"] != "message":
+                continue
             try:
-                await ws.send_json(message)
-            except Exception as e:  # noqa: BLE001
-                logger.warning("WS send failed (task=%s): %s", task_id, e)
-                dead.append(ws)
+                msg = json.loads(raw["data"])
+            except (TypeError, json.JSONDecodeError):
+                continue
 
-        # Clean up dead connections
-        if dead:
-            async with self._lock:
-                for ws in dead:
-                    if ws in self._connections.get(task_id, []):
-                        self._connections[task_id].remove(ws)
+            try:
+                await ws.send_json(msg)
+            except Exception:  # noqa: BLE001
+                break  # Client disconnected
+
+            if msg.get("status") in TERMINAL:
+                break
+    finally:
+        await pubsub.unsubscribe(f"ai_task:{task_id}")
+        await client.aclose()
 
 
-# Singleton instance — imported by routes.py and supervisor.py
-ws_manager = WebSocketManager()
+# ─── Legacy sync wrapper (no-op if Redis unavailable) ───────────────────────
 
 
 def broadcast_sync(task_id: str, message: dict[str, Any]) -> None:
     """
-    Sync wrapper for supervisor (which runs in a Kafka-consumer thread, not
-    an asyncio event loop). Schedules the broadcast on the main loop.
+    Backward-compat shim used by supervisor.py (sync context).
+    Delegates to publish_progress so the message reaches any subscribed WS.
     """
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            asyncio.run_coroutine_threadsafe(
-                ws_manager.broadcast(task_id, message), loop
-            )
-        else:
-            # No running loop (e.g., running in standalone worker process) — skip
-            logger.debug("No event loop; skipping WS broadcast for task=%s", task_id)
-    except RuntimeError:
-        # get_event_loop can raise if no loop exists at all
-        logger.debug(
-            "No event loop available; skipping WS broadcast for task=%s", task_id
-        )
+    publish_progress(task_id, message)

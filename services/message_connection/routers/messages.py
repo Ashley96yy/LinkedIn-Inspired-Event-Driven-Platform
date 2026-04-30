@@ -2,8 +2,10 @@ import uuid
 import logging
 from typing import List
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException
 from pymongo.database import Database
+
+from ..auth import get_current_member
 
 from shared.kafka.producer import KafkaProducer
 from shared.events.event_types import EventType, EntityType
@@ -22,14 +24,6 @@ def _get_producer():
     if _producer is None:
         _producer = KafkaProducer()
     return _producer
-
-
-def get_current_member(
-    x_member_id: str = Header(
-        ..., description="The ID of the member making the request"
-    )
-):
-    return x_member_id
 
 
 @router.post("/", response_model=MessageResponse)
@@ -67,6 +61,11 @@ def send_message(
     }
 
     mongo_db["messages"].insert_one(msg_doc)
+    # Update thread recency so the thread list can be sorted
+    threads_coll.update_one(
+        {"_id": thread_id},
+        {"$set": {"last_message_at": now}},
+    )
 
     try:
         _get_producer().produce_event(
@@ -101,7 +100,9 @@ def get_member_threads(
     mongo_db: Database = Depends(get_mongo_db),
 ):
     threads_coll = mongo_db["threads"]
-    threads = threads_coll.find({"participant_ids": member_id})
+    threads = list(
+        threads_coll.find({"participant_ids": member_id}).sort("last_message_at", -1)
+    )
     return [
         ThreadResponse(thread_id=str(t["_id"]), participant_ids=t["participant_ids"])
         for t in threads
