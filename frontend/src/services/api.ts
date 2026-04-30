@@ -368,11 +368,12 @@ export const api = {
     cover_letter?: string;
     answers?: Record<string, unknown>;
     idempotency_key?: string;
-  }) {
+  }, token: string) {
     return post<{ application_id: string; status: string }>(
       "application",
       "/applications/submit",
       payload,
+      { token },
     );
   },
 
@@ -406,6 +407,7 @@ export const api = {
     applicationId: string,
     status: string,
     recruiterId: string,
+    token: string,
     reason?: string,
   ) {
     return post<{
@@ -418,10 +420,10 @@ export const api = {
       status,
       updated_by: recruiterId,
       reason,
-    });
+    }, { token });
   },
 
-  submitAiTask(jobId: string, recruiterId: string) {
+  submitAiTask(jobId: string, recruiterId: string, token: string) {
     return post<AiTaskSummary>("ai", "/tasks/submit", {
       job_id: jobId,
       recruiter_id: recruiterId,
@@ -430,21 +432,22 @@ export const api = {
         top_n: 5,
         require_human_approval: true,
       },
-    });
+    }, { token });
   },
 
-  aiStatus(taskId: string) {
-    return post<AiTaskStatus>("ai", "/tasks/status", { task_id: taskId });
+  aiStatus(taskId: string, token: string) {
+    return post<AiTaskStatus>("ai", "/tasks/status", { task_id: taskId }, { token });
   },
 
-  aiResult(taskId: string) {
-    return post<AiTaskResult>("ai", "/tasks/result", { task_id: taskId });
+  aiResult(taskId: string, token: string) {
+    return post<AiTaskResult>("ai", "/tasks/result", { task_id: taskId }, { token });
   },
 
   approveAiTask(
     taskId: string,
     reviewerId: string,
     decision: "approved" | "rejected",
+    token: string,
     editedOutput?: string,
   ) {
     return post<{ task_id: string; status: string; approval_state: string }>(
@@ -456,6 +459,7 @@ export const api = {
         decision,
         edited_output: editedOutput || undefined,
       },
+      { token },
     );
   },
 
@@ -484,11 +488,12 @@ export const api = {
     return get<Connection[]>("message", "/connections/", { memberId, token });
   },
 
-  addApplicationNote(applicationId: string, recruiterId: string, note: string) {
+  addApplicationNote(applicationId: string, recruiterId: string, note: string, token: string) {
     return post<{ application_id: string; note_added: boolean }>(
       "application",
       "/applications/addNote",
       { application_id: applicationId, recruiter_id: recruiterId, note },
+      { token },
     );
   },
 

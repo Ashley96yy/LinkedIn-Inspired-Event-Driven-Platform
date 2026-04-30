@@ -50,7 +50,7 @@ export function MemberHomePage() {
         await Promise.all([
           api.memberDashboard(session.id, session.token),
           api.searchJobs({ limit: 6, offset: 0 }),
-          api.applicationsByMember(session.id),
+          api.applicationsByMember(session.id, session.token),
           api.searchMembers({ limit: 8, offset: 0 }, session.token),
         ]);
       setDashboard(dashboardResult);
@@ -95,14 +95,10 @@ export function MemberHomePage() {
             <p className="mt-2 text-sm text-linkedin-muted">
               {profile?.location ?? "United States"}
             </p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="mt-5 grid grid-cols-1 gap-3">
               <Link className="linkedin-secondary px-4" to="/jobs">
                 <Search className="h-5 w-5" />
                 Jobs
-              </Link>
-              <Link className="linkedin-secondary px-4" to="/messages">
-                <MessageCircle className="h-5 w-5" />
-                Message
               </Link>
             </div>
           </div>

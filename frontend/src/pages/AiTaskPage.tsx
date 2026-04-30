@@ -37,22 +37,22 @@ export function AiTaskPage() {
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    if (!taskId) return;
+    if (!taskId || !session) return;
     try {
-      const s = await api.aiStatus(taskId);
+      const s = await api.aiStatus(taskId, session.token);
       setStatus(s);
       if (
         s.status === "awaiting_approval" ||
         ["completed", "rejected", "failed"].includes(s.status)
       ) {
-        const r = await api.aiResult(taskId);
+        const r = await api.aiResult(taskId, session.token);
         setResult(r);
         setEditedOutreach(r.outreach_draft ?? "");
       }
     } catch (err) {
       setError(describeError(err));
     }
-  }, [taskId]);
+  }, [taskId, session]);
 
   useEffect(() => {
     void refresh();
@@ -125,7 +125,13 @@ export function AiTaskPage() {
     setError(null);
     setApprovalMessage(null);
     try {
-      await api.approveAiTask(taskId, session.id, decision, editedOutreach.trim() || undefined);
+      await api.approveAiTask(
+        taskId,
+        session.id,
+        decision,
+        session.token,
+        editedOutreach.trim() || undefined,
+      );
       await refresh();
       setApprovalMessage(`AI output ${decision}.`);
     } catch (err) {

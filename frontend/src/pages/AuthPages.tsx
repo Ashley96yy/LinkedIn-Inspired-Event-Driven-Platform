@@ -299,6 +299,9 @@ function MemberSignupForm() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [location, setLocation] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [dob, setDob] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -307,7 +310,14 @@ function MemberSignupForm() {
     setBusy(true);
     setMessage(null);
     try {
-      await signup(email, password, firstName, lastName);
+      await signup({
+        firstName,
+        lastName,
+        email,
+        password,
+        location,
+        headline: industry,
+      });
       navigate("/home", { replace: true });
     } catch (error) {
       setMessage(describeError(error));
@@ -343,33 +353,79 @@ function MemberSignupForm() {
             />
           </label>
         </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="linkedin-label">
+            Field of work / Industry
+            <input
+              className="linkedin-input"
+              onChange={(event) => setIndustry(event.currentTarget.value)}
+              placeholder="e.g. Software Engineering"
+              required
+              type="text"
+              value={industry}
+            />
+          </label>
+          <label className="linkedin-label">
+            Date of birth
+            <input
+              className="linkedin-input"
+              onChange={(event) => setDob(event.currentTarget.value)}
+              required
+              type="date"
+              value={dob}
+            />
+          </label>
+        </div>
+
+        <label className="linkedin-label">
+          Location
+          <input
+            autoComplete="address-level2"
+            className="linkedin-input"
+            onChange={(event) => setLocation(event.currentTarget.value)}
+            placeholder="City, State"
+            required
+            type="text"
+            value={location}
+          />
+        </label>
+
         <label className="linkedin-label">
           Email
-          <input
-            autoComplete="email"
-            className="linkedin-input"
-            onChange={(event) => setEmail(event.currentTarget.value)}
-            required
-            type="email"
-            value={email}
-          />
+          <span className="relative">
+            <Mail className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-linkedin-muted" />
+            <input
+              autoComplete="email"
+              className="linkedin-input pl-10"
+              onChange={(event) => setEmail(event.currentTarget.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </span>
         </label>
+
         <label className="linkedin-label">
           Password
-          <input
-            autoComplete="new-password"
-            className="linkedin-input"
-            minLength={6}
-            onChange={(event) => setPassword(event.currentTarget.value)}
-            required
-            type="password"
-            value={password}
-          />
+          <span className="relative">
+            <Lock className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-linkedin-muted" />
+            <input
+              autoComplete="new-password"
+              className="linkedin-input pl-10"
+              minLength={6}
+              onChange={(event) => setPassword(event.currentTarget.value)}
+              required
+              type="password"
+              value={password}
+            />
+          </span>
         </label>
+
         <Feedback message={message} tone="error" />
         <button className="linkedin-primary min-h-12 text-base" disabled={busy} type="submit">
-          {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <UserRound className="h-5 w-5" />}
-          Create member account
+          {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
+          Agree & Join
         </button>
       </form>
       <AuthFooter mode="signup" role="member" />

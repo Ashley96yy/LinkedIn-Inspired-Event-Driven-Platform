@@ -301,7 +301,7 @@ function PeopleYouMayKnow({ session }: { session: Session }) {
   const connect = async (memberId: string) => {
     setConnecting((prev) => ({ ...prev, [memberId]: true }));
     try {
-      await api.createConnectionRequest(session.id, memberId);
+      await api.createConnectionRequest(session.id, memberId, session.token);
     } catch {
       setConnecting((prev) => ({ ...prev, [memberId]: false }));
     }

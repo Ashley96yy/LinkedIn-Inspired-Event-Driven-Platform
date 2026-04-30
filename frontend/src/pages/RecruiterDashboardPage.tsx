@@ -73,7 +73,7 @@ export function RecruiterDashboardPage() {
     async (jobId: string) => {
       if (!session) return;
       const [applicationResult, funnelResult] = await Promise.all([
-        api.applicationsByJob(jobId),
+        api.applicationsByJob(jobId, session.token),
         api.funnel(jobId, session.token),
       ]);
       setApplications(applicationResult.items);
@@ -154,15 +154,19 @@ export function RecruiterDashboardPage() {
 
   const refreshAi = useCallback(
     async (taskId: string) => {
-      const status = await api.aiStatus(taskId);
+      if (!session) return;
+      const status = await api.aiStatus(taskId, session.token);
       setAiStatus(status);
-      if (status.status === "awaiting_approval" || ["completed", "rejected", "failed"].includes(status.status)) {
-        const result = await api.aiResult(taskId);
+      if (
+        status.status === "awaiting_approval" ||
+        ["completed", "rejected", "failed"].includes(status.status)
+      ) {
+        const result = await api.aiResult(taskId, session.token);
         setAiResult(result);
         setEditedOutreach(result.outreach_draft ?? "");
       }
     },
-    [],
+    [session],
   );
 
   useEffect(() => {
@@ -224,6 +228,7 @@ export function RecruiterDashboardPage() {
         applicationId,
         status,
         session.id,
+        session.token,
         `Updated from recruiter dashboard to ${status}`,
       );
       await Promise.all([loadApplicationsForJob(selectedJob.job_id), loadAnalytics()]);
@@ -245,7 +250,7 @@ export function RecruiterDashboardPage() {
     setAiResult(null);
     setAiEvents([]);
     try {
-      const task = await api.submitAiTask(selectedJob.job_id, session.id);
+      const task = await api.submitAiTask(selectedJob.job_id, session.id, session.token);
       setAiTask(task);
       setMessage(`AI shortlist task ${shortId(task.task_id)} queued.`);
     } catch (taskError) {
@@ -261,7 +266,7 @@ export function RecruiterDashboardPage() {
     if (!note) return;
     setNoteBusy((prev) => ({ ...prev, [applicationId]: true }));
     try {
-      await api.addApplicationNote(applicationId, session.id, note);
+      await api.addApplicationNote(applicationId, session.id, note, session.token);
       setNoteInputs((prev) => ({ ...prev, [applicationId]: "" }));
       setMessage("Note added.");
     } catch (noteError) {
@@ -314,6 +319,7 @@ export function RecruiterDashboardPage() {
         aiTask.task_id,
         session.id,
         decision,
+        session.token,
         editedOutreach.trim() || undefined,
       );
       await refreshAi(aiTask.task_id);
