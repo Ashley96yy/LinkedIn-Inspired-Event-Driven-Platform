@@ -44,9 +44,14 @@ const bases: Record<ServiceName, string> = {
 };
 
 let currentSessionMemberId: string | null = null;
+let onUnauthorized: (() => void) | null = null;
 
 export function setApiSessionMemberId(memberId: string | null) {
   currentSessionMemberId = memberId;
+}
+
+export function setApiUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler;
 }
 
 function serviceUrl(service: ServiceName, path: string): string {
@@ -102,18 +107,11 @@ function friendlyError(payload: unknown, status: number, fallback: string): stri
   if ((status === 400 || status === 409) && lower.includes("closed job")) {
     return "This job is closed and is no longer accepting applications.";
   }
-  if (
-    status === 401 &&
-    (lower.includes("invalid") ||
-      lower.includes("incorrect") ||
-      lower.includes("email") ||
-      lower.includes("password") ||
-      lower.includes("credentials"))
-  ) {
-    return "The email or password you entered is incorrect.";
-  }
   if (status === 401) {
-    return "Please sign in to continue.";
+    if (lower.includes("token") || lower.includes("expire")) {
+      return "Your session has expired. Please sign in again.";
+    }
+    return raw || "Please sign in to continue.";
   }
   if (status === 403) {
     return "Your session is not authorized for that action.";
@@ -159,6 +157,9 @@ async function request<T>(
   const payload = await parsePayload(response);
 
   if (!response.ok) {
+    if (response.status === 401 && options.token && onUnauthorized) {
+      onUnauthorized();
+    }
     throw new ApiError(
       friendlyError(payload, response.status, `${response.status} ${response.statusText}`),
       response.status,
@@ -266,7 +267,7 @@ export const api = {
     }>("job", "/recruiters/create", payload);
   },
 
-  getMember(memberId: string, token?: string) {
+  getMember(memberId: string, token: string) {
     return post<MemberProfile>(
       "profile",
       "/members/get",
@@ -310,7 +311,7 @@ export const api = {
     return post<Job[]>("job", "/jobs/search", payload);
   },
 
-  getJob(jobId: string, token?: string) {
+  getJob(jobId: string, token: string) {
     return post<Job>("job", "/jobs/get", { job_id: jobId }, { token });
   },
 
@@ -366,20 +367,30 @@ export const api = {
     );
   },
 
-  applicationsByMember(memberId: string, page = 1, pageSize = 20) {
-    return post<PaginatedApplications>("application", "/applications/byMember", {
-      member_id: memberId,
-      page,
-      page_size: pageSize,
-    });
+  applicationsByMember(memberId: string, token: string, page = 1, pageSize = 20) {
+    return post<PaginatedApplications>(
+      "application",
+      "/applications/byMember",
+      {
+        member_id: memberId,
+        page,
+        page_size: pageSize,
+      },
+      { token },
+    );
   },
 
-  applicationsByJob(jobId: string, page = 1, pageSize = 100) {
-    return post<PaginatedApplications>("application", "/applications/byJob", {
-      job_id: jobId,
-      page,
-      page_size: pageSize,
-    });
+  applicationsByJob(jobId: string, token: string, page = 1, pageSize = 100) {
+    return post<PaginatedApplications>(
+      "application",
+      "/applications/byJob",
+      {
+        job_id: jobId,
+        page,
+        page_size: pageSize,
+      },
+      { token },
+    );
   },
 
   updateApplicationStatus(
@@ -439,29 +450,29 @@ export const api = {
     );
   },
 
-  sendMessage(memberId: string, receiverId: string, text: string) {
+  sendMessage(memberId: string, receiverId: string, text: string, token: string) {
     return post<Message>(
       "message",
       "/messages/",
       { receiver_id: receiverId, text },
-      { memberId },
+      { memberId, token },
     );
   },
 
-  messageThreads(memberId: string) {
-    return get<Thread[]>("message", "/messages/threads", { memberId });
+  messageThreads(memberId: string, token: string) {
+    return get<Thread[]>("message", "/messages/threads", { memberId, token });
   },
 
-  threadMessages(memberId: string, threadId: string) {
-    return get<Message[]>("message", `/messages/threads/${threadId}`, { memberId });
+  threadMessages(memberId: string, threadId: string, token: string) {
+    return get<Message[]>("message", `/messages/threads/${threadId}`, { memberId, token });
   },
 
-  connectionRequests(memberId: string) {
-    return get<ConnectionRequest[]>("message", "/connections/requests", { memberId });
+  connectionRequests(memberId: string, token: string) {
+    return get<ConnectionRequest[]>("message", "/connections/requests", { memberId, token });
   },
 
-  listConnections(memberId: string) {
-    return get<Connection[]>("message", "/connections/", { memberId });
+  listConnections(memberId: string, token: string) {
+    return get<Connection[]>("message", "/connections/", { memberId, token });
   },
 
   addApplicationNote(applicationId: string, recruiterId: string, note: string) {
@@ -472,21 +483,21 @@ export const api = {
     );
   },
 
-  createConnectionRequest(memberId: string, receiverId: string, message?: string) {
+  createConnectionRequest(memberId: string, receiverId: string, token: string, message?: string) {
     return post<ConnectionRequest>(
       "message",
       "/connections/requests",
       { receiver_id: receiverId, message },
-      { memberId },
+      { memberId, token },
     );
   },
 
-  updateConnectionRequest(memberId: string, requestId: string, status: string) {
+  updateConnectionRequest(memberId: string, requestId: string, status: string, token: string) {
     return put<ConnectionRequest>(
       "message",
       `/connections/requests/${requestId}`,
       { status },
-      { memberId },
+      { memberId, token },
     );
   },
 

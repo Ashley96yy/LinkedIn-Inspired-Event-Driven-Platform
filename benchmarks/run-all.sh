@@ -28,7 +28,7 @@ CONFIGS=("B" "BS" "BSK" "BSKO")
 log() { echo ""; echo "===== $* ====="; echo ""; }
 
 flush_redis() {
-  docker compose exec -T redis redis-cli FLUSHDB >/dev/null
+  docker compose exec -T redis redis-cli -a "${REDIS_PASSWORD:-dummy}" FLUSHDB >/dev/null
 }
 
 truncate_applications() {
@@ -46,12 +46,23 @@ wait_ready() {
   # 200 OR 404 both mean "gateway reached service"; 502/503 mean "not ready".
   local probe_path="$1"
   local probe_body="$2"
+  local probe_url
+  if [[ "$probe_path" == http://* || "$probe_path" == https://* ]]; then
+    probe_url="$probe_path"
+  else
+    probe_url="http://localhost:8000${probe_path}"
+  fi
   local i=0
   while [[ $i -lt 120 ]]; do
     local code
-    code=$(curl -s -o /dev/null -w "%{http_code}" -m 3 \
-      -X POST "http://localhost:8000${probe_path}" \
-      -H "Content-Type: application/json" -d "$probe_body" 2>/dev/null || echo "000")
+    if [[ -z "$probe_body" ]]; then
+      code=$(curl -s -o /dev/null -w "%{http_code}" -m 3 \
+        "$probe_url" 2>/dev/null || echo "000")
+    else
+      code=$(curl -s -o /dev/null -w "%{http_code}" -m 3 \
+        -X POST "$probe_url" \
+        -H "Content-Type: application/json" -d "$probe_body" 2>/dev/null || echo "000")
+    fi
     if [[ "$code" == "200" || "$code" == "404" ]]; then
       echo "  service ready (probe ${probe_path} -> ${code} after ${i}s)"
       return 0
@@ -85,8 +96,8 @@ apply_config() {
     probe_body='{"limit":1,"offset":0}'
   else
     target_svc=application_service
-    probe_path=/applications/get
-    probe_body='{"application_id":"nonexistent"}'
+    probe_path=http://localhost:8003/health
+    probe_body=''
   fi
 
   # Scale down reliably: stop + rm ALL replicas before re-creating at desired

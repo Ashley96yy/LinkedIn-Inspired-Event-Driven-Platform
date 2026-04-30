@@ -152,17 +152,24 @@ function ShareBox({
 function JobRecommendations({ session }: { session: Session }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
+  const load = () => {
     setBusy(true);
+    setError(null);
     const skill = session.profile?.skills?.[0] ?? "";
     api
       .searchJobs({ keyword: skill, limit: 5 })
       .then(setJobs)
-      .catch(() => {})
+      .catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : "Failed to load jobs.");
+      })
       .finally(() => setBusy(false));
-  }, [session]);
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, [session]);
 
   const saveJob = async (jobId: string) => {
     try {
@@ -170,6 +177,21 @@ function JobRecommendations({ session }: { session: Session }) {
       setSavedIds((prev) => new Set([...prev, jobId]));
     } catch {}
   };
+
+  if (error) {
+    return (
+      <div className="rounded-lg border border-red-200 bg-white p-5">
+        <p className="text-sm text-red-600">{error}</p>
+        <button
+          className="mt-2 text-xs font-semibold text-linkedin-blue hover:underline"
+          onClick={load}
+          type="button"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   if (busy) {
     return (

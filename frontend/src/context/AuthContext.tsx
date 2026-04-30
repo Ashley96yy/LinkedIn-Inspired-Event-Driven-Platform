@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, setApiSessionMemberId } from "../services/api";
+import { api, setApiSessionMemberId, setApiUnauthorizedHandler } from "../services/api";
 import type { MemberProfile, Role, Session } from "../types/platform";
 import { displayNameFromEmail, memberDisplayName } from "../utils/formatting";
 
@@ -71,6 +71,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persistSession(next);
     setSession(next);
   }, []);
+
+  useEffect(() => {
+    setApiUnauthorizedHandler(() => {
+      commitSession(null);
+    });
+    return () => {
+      setApiUnauthorizedHandler(null);
+    };
+  }, [commitSession]);
 
   const login = useCallback(
     async (email: string, password: string) => {

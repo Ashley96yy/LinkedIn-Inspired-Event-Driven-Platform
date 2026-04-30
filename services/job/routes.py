@@ -199,7 +199,16 @@ def get_job(
 
 
 @router.post("/events/ingest")
-def ingest_event(req: dict):
+def ingest_event(
+    req: dict,
+    current_user: Tuple[str, str] = Depends(get_current_user),
+):
+    # Ensure actor_id matches the authenticated user
+    actor_id = req.get("actor_id")
+    if actor_id and actor_id != current_user[0]:
+        raise HTTPException(
+            status_code=403, detail="Not authorized to ingest events for this actor"
+        )
     event_type = req.get("event_type")
     actor_id = req.get("actor_id")
     entity = req.get("entity") or {}
@@ -333,6 +342,17 @@ def save_job(
         )
 
     return {"message": "Job saved successfully", "job_id": req.job_id}
+
+
+@router.get("/jobs/saved", response_model=List[JobResponse])
+def get_saved_jobs(
+    current_user: Tuple[str, str] = Depends(get_current_user),
+):
+    """
+    Return all jobs saved by the authenticated member, most recently saved first.
+    """
+    actor_id, _ = current_user
+    return db.get_saved_jobs_for_member(actor_id)
 
 
 # ---------------------------------------------------------------------------

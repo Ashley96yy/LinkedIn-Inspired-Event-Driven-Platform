@@ -217,7 +217,9 @@ def run_shortlist_workflow(
     # Step 2: Load candidates
     _ws_push(task_id, "running", "loading_candidates", 25)
     shortlist_size = int(
-        constraints.get("target_candidate_count", DEFAULT_SHORTLIST_SIZE)
+        constraints.get("top_n")
+        or constraints.get("target_candidate_count")
+        or DEFAULT_SHORTLIST_SIZE
     )
     candidate_pool_size = min(MAX_CANDIDATES_TO_MATCH, shortlist_size * 10)
     candidates = _load_candidates(limit=candidate_pool_size)
