@@ -48,6 +48,7 @@ export function JobsPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [applied, setApplied] = useState(false);
 
   const loadJob = useCallback(
     async (jobId: string) => {
@@ -98,6 +99,10 @@ export function JobsPage() {
     if (jobId) void loadJob(jobId);
   }, [loadJob, searchParams]);
 
+  useEffect(() => {
+    setApplied(false);
+  }, [selectedJob]);
+
   const chooseJob = (job: Job) => {
     setSelectedJob(job);
     setSearchParams({ job: job.job_id });
@@ -121,6 +126,7 @@ export function JobsPage() {
         idempotency_key: createIdempotencyKey("application"),
       }, session.token);
       setCoverLetter("");
+      setApplied(true);
       setMessage("Application submitted successfully!");
     } catch (applyError) {
       setError(describeError(applyError));
@@ -336,6 +342,7 @@ export function JobsPage() {
                 <textarea
                   className="linkedin-textarea"
                   onChange={(event) => setCoverLetter(event.target.value)}
+                  placeholder="Write a cover letter (optional)..."
                   rows={6}
                   value={coverLetter}
                 />
@@ -343,12 +350,12 @@ export function JobsPage() {
               <div className="flex flex-wrap gap-3">
                 <button
                   className="linkedin-primary"
-                  disabled={busy || selectedJob.status !== "open"}
+                  disabled={busy || applied || selectedJob.status !== "open"}
                   onClick={() => void apply()}
                   type="button"
                 >
                   <Send className="h-5 w-5" />
-                  Apply
+                  {applied ? "Applied ✓" : "Apply"}
                 </button>
                 <button
                   className="linkedin-secondary"

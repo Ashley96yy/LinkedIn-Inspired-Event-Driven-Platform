@@ -176,18 +176,25 @@ export function NetworkPage() {
                 className="flex items-center justify-between gap-4 rounded-lg border border-linkedin-border p-4"
                 key={req.request_id}
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-linkedin-text">
-                    {displayMember(req.requester_id)}
-                  </p>
-                  {req.message ? (
-                    <p className="mt-1 text-xs italic text-linkedin-muted">
-                      "{req.message}"
+                <div className="flex min-w-0 items-center gap-3">
+                  <MemberAvatar
+                    name={displayMember(req.requester_id)}
+                    profile={memberProfiles[req.requester_id]}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-linkedin-text">
+                      {displayMember(req.requester_id)}
                     </p>
-                  ) : null}
-                  <p className="mt-1 text-xs text-linkedin-muted">
-                    Received {formatDate(req.created_at)}
-                  </p>
+                    {req.message ? (
+                      <p className="mt-1 text-xs italic text-linkedin-muted">
+                        "{req.message}"
+                      </p>
+                    ) : null}
+                    <p className="mt-1 text-xs text-linkedin-muted">
+                      Received {formatDate(req.created_at)}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <button
@@ -277,7 +284,14 @@ export function NetworkPage() {
                   className="flex items-center justify-between gap-3 rounded-lg border border-linkedin-border px-4 py-3"
                   key={conn.connection_id}
                 >
-                  <p className="text-sm font-semibold text-linkedin-text">{displayMember(otherId)}</p>
+                  <div className="flex items-center gap-3">
+                    <MemberAvatar
+                      name={displayMember(otherId)}
+                      profile={memberProfiles[otherId]}
+                      size="sm"
+                    />
+                    <p className="text-sm font-semibold text-linkedin-text">{displayMember(otherId)}</p>
+                  </div>
                   <p className="text-xs text-linkedin-muted">
                     Connected {formatDate(conn.created_at)}
                   </p>

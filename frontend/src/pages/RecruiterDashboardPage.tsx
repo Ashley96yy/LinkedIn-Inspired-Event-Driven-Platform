@@ -968,7 +968,7 @@ function CreateJobModal({ busy, onCreate, onClose }: CreateJobModalProps) {
                 autoFocus
                 className="linkedin-input"
                 onChange={(e) => setIndustryOther(e.target.value)}
-                placeholder="Enter custom industry"
+                placeholder="Optional — leave blank to skip"
                 value={industryOther}
               />
             )}

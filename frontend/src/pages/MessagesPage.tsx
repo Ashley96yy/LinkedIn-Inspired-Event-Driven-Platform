@@ -54,6 +54,7 @@ export function MessagesPage() {
       setPeopleResults(results.filter(p => p.member_id !== session.id));
     } catch (err) {
       console.error("People search failed", err);
+      setError(describeError(err));
     } finally {
       setSearchingPeople(false);
     }
