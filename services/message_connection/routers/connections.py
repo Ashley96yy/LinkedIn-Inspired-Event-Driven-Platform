@@ -2,11 +2,14 @@ import uuid
 import logging
 from typing import List
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector.connection import MySQLConnection
+
+from ..auth import get_current_member
 
 from shared.kafka.producer import KafkaProducer
 from shared.events.event_types import EventType, EntityType
+from shared.kafka.outbox import save_outbox_event
 
 from ..db import get_mysql_conn
 from ..schemas import (
@@ -27,14 +30,6 @@ def _get_producer():
     if _producer is None:
         _producer = KafkaProducer()
     return _producer
-
-
-def get_current_member(
-    x_member_id: str = Header(
-        ..., description="The ID of the member making the request"
-    )
-):
-    return x_member_id
 
 
 @router.post("/requests", response_model=ConnectionRequestResponse)
@@ -96,6 +91,19 @@ def create_connection_request(
                 now,
             ),
         )
+
+        save_outbox_event(
+            cursor=cursor,
+            aggregate_type=EntityType.CONNECTION,
+            aggregate_id=request_id,
+            event_type=EventType.CONNECTION_REQUESTED,
+            payload={
+                "requester_id": requester_id,
+                "receiver_id": request_data.receiver_id,
+                "note": request_data.message,
+            },
+        )
+
         mysql_conn.commit()
     except Exception as e:
         mysql_conn.rollback()
@@ -105,22 +113,6 @@ def create_connection_request(
         )
     finally:
         cursor.close()
-
-    try:
-        _get_producer().produce_event(
-            topic="connection.requested",
-            event_type=EventType.CONNECTION_REQUESTED,
-            actor_id=requester_id,
-            entity_type=EntityType.CONNECTION,
-            entity_id=request_id,
-            payload={
-                "requester_id": requester_id,
-                "receiver_id": request_data.receiver_id,
-                "note": request_data.message,
-            },
-        )
-    except Exception as e:
-        logger.error(f"Failed to publish connection request event: {e}")
 
     return ConnectionRequestResponse(
         request_id=request_id,
@@ -200,6 +192,18 @@ def update_connection_request(
                 (connection_id, member_a, member_b, now, now),
             )
 
+            save_outbox_event(
+                cursor=cursor,
+                aggregate_type=EntityType.CONNECTION,
+                aggregate_id=request_id,
+                event_type=EventType.CONNECTION_ACCEPTED,
+                payload={
+                    "requester_id": req["requester_id"],
+                    "receiver_id": req["receiver_id"],
+                    "accepted_at": now.isoformat() + "Z",
+                },
+            )
+
         mysql_conn.commit()
     except Exception as e:
         mysql_conn.rollback()
@@ -209,23 +213,6 @@ def update_connection_request(
         )
     finally:
         cursor.close()
-
-    if update_data.status == "accepted":
-        try:
-            _get_producer().produce_event(
-                topic="connection.accepted",
-                event_type=EventType.CONNECTION_ACCEPTED,
-                actor_id=member_id,
-                entity_type=EntityType.CONNECTION,
-                entity_id=request_id,
-                payload={
-                    "requester_id": req["requester_id"],
-                    "receiver_id": req["receiver_id"],
-                    "accepted_at": now.isoformat() + "Z",
-                },
-            )
-        except Exception as e:
-            logger.error(f"Failed to publish connection accepted event: {e}")
 
     req["status"] = update_data.status
     req["updated_at"] = now
@@ -266,3 +253,12 @@ def list_connections(
     connections = cursor.fetchall()
     cursor.close()
     return [ConnectionResponse(**c) for c in connections]
+
+
+# Compatibility alias — some clients call /connections/list instead of /connections/
+@router.get("/list", response_model=List[ConnectionResponse])
+def list_connections_compat(
+    member_id: str = Depends(get_current_member),
+    mysql_conn: MySQLConnection = Depends(get_mysql_conn),
+):
+    return list_connections(member_id=member_id, mysql_conn=mysql_conn)

@@ -80,7 +80,7 @@ DATA_DIR = _env("SEED_DATA_DIR", os.path.join(os.path.dirname(__file__), "data")
 BATCH_SIZE = _env("SEED_BATCH_SIZE", 500, cast=int)
 
 # Static bcrypt hash of "password123"
-PASSWORD_HASH = "$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW"
+PASSWORD_HASH = "$2b$12$8XK3fouj5M3F8Sd7MWX3je0Wy44eoyZcp.zoGbbGH1NWMuL7s15xe"
 
 SKILL_POOL = [
     "Python",

@@ -288,7 +288,7 @@ export function AiTaskPage() {
             <textarea
               className="linkedin-textarea"
               disabled={status?.status !== "awaiting_approval"}
-              onChange={(e) => setEditedOutreach(e.currentTarget.value)}
+              onChange={(e) => setEditedOutreach(e.target.value)}
               rows={8}
               value={editedOutreach}
             />

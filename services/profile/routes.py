@@ -43,22 +43,6 @@ def create_member(req: CreateMemberRequest):
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
 
-    try:
-        producer.produce_event(
-            topic=TOPIC_FOR_EVENT[EventType.PROFILE_CREATED],
-            event_type=EventType.PROFILE_CREATED,
-            actor_id=member["member_id"],
-            entity_type=EntityType.MEMBER,
-            entity_id=member["member_id"],
-            payload={
-                "email": member["email"],
-                "first_name": member["first_name"],
-                "last_name": member["last_name"],
-            },
-        )
-    except Exception as e:
-        logger.error("Failed to publish profile created event: %s", e)
-
     return member
 
 
@@ -128,20 +112,6 @@ def update_member(
     # Invalidate cached profile so next read fetches fresh data
     cache_delete(CacheKey.profile(req.member_id))
 
-    try:
-        updated_fields = list(req.model_dump(exclude_unset=True).keys())
-        updated_fields = [f for f in updated_fields if f != "member_id"]
-        producer.produce_event(
-            topic=TOPIC_FOR_EVENT[EventType.PROFILE_UPDATED],
-            event_type=EventType.PROFILE_UPDATED,
-            actor_id=req.member_id,
-            entity_type=EntityType.MEMBER,
-            entity_id=req.member_id,
-            payload={"updated_fields": updated_fields},
-        )
-    except Exception as e:
-        logger.error("Failed to publish profile updated event: %s", e)
-
     return member
 
 
@@ -160,18 +130,6 @@ def delete_member(
 
     # Invalidate cached profile — member no longer exists
     cache_delete(CacheKey.profile(req.member_id))
-
-    try:
-        producer.produce_event(
-            topic=TOPIC_FOR_EVENT[EventType.PROFILE_DELETED],
-            event_type=EventType.PROFILE_DELETED,
-            actor_id=req.member_id,
-            entity_type=EntityType.MEMBER,
-            entity_id=req.member_id,
-            payload={},
-        )
-    except Exception as e:
-        logger.error("Failed to publish profile deleted event: %s", e)
 
     return {"message": "Member deleted successfully", "member_id": req.member_id}
 

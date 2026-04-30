@@ -22,6 +22,7 @@ export function NetworkPage() {
   const [keyword, setKeyword] = useState("");
   const [memberProfiles, setMemberProfiles] = useState<Record<string, MemberProfile>>({});
   const [connecting, setConnecting] = useState<Record<string, boolean>>({});
+  const [sentIds, setSentIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [searchBusy, setSearchBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -120,6 +121,7 @@ export function NetworkPage() {
     try {
       await api.createConnectionRequest(session.id, memberId);
       await loadRequests();
+      setSentIds((prev) => new Set([...prev, memberId]));
       setSearchResults((current) => current.filter((member) => member.member_id !== memberId));
       setMessage("Connection request sent.");
     } catch (err) {
@@ -346,14 +348,19 @@ export function NetworkPage() {
                 </div>
                 <button
                   className="linkedin-secondary min-h-9 shrink-0 px-3 text-xs"
-                  disabled={connecting[member.member_id]}
+                  disabled={connecting[member.member_id] || sentIds.has(member.member_id)}
                   onClick={() => void connect(member.member_id)}
                   type="button"
                 >
                   {connecting[member.member_id] ? (
                     <>
                       <UserCheck className="h-4 w-4" />
-                      Sent
+                      Sending…
+                    </>
+                  ) : sentIds.has(member.member_id) ? (
+                    <>
+                      <UserCheck className="h-4 w-4" />
+                      Pending
                     </>
                   ) : (
                     <>

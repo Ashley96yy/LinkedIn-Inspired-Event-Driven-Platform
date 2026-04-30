@@ -16,7 +16,7 @@ class ParseResumeRequest(BaseModel):
     """Either provide raw resume_text OR a member_id to fetch from MongoDB."""
 
     member_id: Optional[str] = Field(None, min_length=1)
-    resume_text: Optional[str] = Field(None, min_length=1)
+    resume_text: Optional[str] = Field(None, min_length=1, max_length=50_000)
 
 
 class ParseResumeResponse(BaseModel):

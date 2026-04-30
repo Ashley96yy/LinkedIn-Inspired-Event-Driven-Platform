@@ -8,6 +8,7 @@ Kafka events emitted (fire-and-forget, never block the response):
 """
 
 import logging
+import os
 import threading
 from typing import List, Optional, Tuple
 from datetime import datetime, timezone
@@ -51,6 +52,14 @@ _kafka_producer = KafkaProducer()
 
 
 router = APIRouter()
+
+
+def _redis_enabled() -> bool:
+    return os.getenv("REDIS_ENABLED", "true").lower() == "true"
+
+
+def _kafka_enabled() -> bool:
+    return os.getenv("KAFKA_ENABLED", "true").lower() == "true"
 
 
 # ---------------------------------------------------------------------------
@@ -158,31 +167,77 @@ def get_job(
     req: GetJobRequest,
     current_user: Optional[Tuple[str, str]] = Depends(get_optional_user),
 ):
-    job = cache_aside(
-        key=CacheKey.job(req.job_id),
-        loader=lambda: db.get_job(req.job_id),
-        ttl=TTL["job"],
-    )
+    if _redis_enabled():
+        job = cache_aside(
+            key=CacheKey.job(req.job_id),
+            loader=lambda: db.get_job(req.job_id),
+            ttl=TTL["job"],
+        )
+    else:
+        job = db.get_job(req.job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
 
     if current_user is not None:
         actor_id, _ = current_user
         db.increment_job_views(req.job_id)
-        _emit_kafka_event(
-            topic="job.viewed",
-            event_type="job.viewed",
-            actor_id=actor_id,
-            entity_type="job",
-            entity_id=req.job_id,
-            payload={
-                "city": None,
-                "state": None,
-                "source": "job_service",
-            },
-        )
+        if _kafka_enabled():
+            _emit_kafka_event(
+                topic="job.viewed",
+                event_type="job.viewed",
+                actor_id=actor_id,
+                entity_type="job",
+                entity_id=req.job_id,
+                payload={
+                    "city": None,
+                    "state": None,
+                    "source": "job_service",
+                },
+            )
 
     return job
+
+
+@router.post("/events/ingest")
+def ingest_event(
+    req: dict,
+    current_user: Tuple[str, str] = Depends(get_current_user),
+):
+    # Ensure actor_id matches the authenticated user
+    actor_id = req.get("actor_id")
+    if actor_id and actor_id != current_user[0]:
+        raise HTTPException(
+            status_code=403, detail="Not authorized to ingest events for this actor"
+        )
+    event_type = req.get("event_type")
+    actor_id = req.get("actor_id")
+    entity = req.get("entity") or {}
+    payload = req.get("payload") or {}
+    trace_id = req.get("trace_id")
+
+    if not event_type or not actor_id or not entity.get("entity_id"):
+        raise HTTPException(status_code=422, detail="Missing required event fields")
+
+    db.log_event(
+        event_type=event_type,
+        actor_id=actor_id,
+        entity=entity,
+        payload=payload,
+        trace_id=trace_id,
+    )
+
+    if _kafka_enabled():
+        _emit_kafka_event(
+            topic=event_type,
+            event_type=event_type,
+            actor_id=actor_id,
+            entity_type=entity.get("entity_type", "job"),
+            entity_id=entity["entity_id"],
+            payload=payload,
+            trace_id=trace_id,
+        )
+
+    return {"status": "ok"}
 
 
 @router.post("/jobs/update", response_model=JobResponse)
@@ -273,19 +328,31 @@ def save_job(
     if not newly_saved:
         raise HTTPException(status_code=409, detail="Job already saved")
 
-    _emit_kafka_event(
-        topic="job.saved",
-        event_type="job.saved",
-        actor_id=actor_id,
-        entity_type="job",
-        entity_id=req.job_id,
-        payload={
-            "saved_at": str(datetime.now(timezone.utc)),
-            "source": "job_service",
-        },
-    )
+    if _kafka_enabled():
+        _emit_kafka_event(
+            topic="job.saved",
+            event_type="job.saved",
+            actor_id=actor_id,
+            entity_type="job",
+            entity_id=req.job_id,
+            payload={
+                "saved_at": str(datetime.now(timezone.utc)),
+                "source": "job_service",
+            },
+        )
 
     return {"message": "Job saved successfully", "job_id": req.job_id}
+
+
+@router.get("/jobs/saved", response_model=List[JobResponse])
+def get_saved_jobs(
+    current_user: Tuple[str, str] = Depends(get_current_user),
+):
+    """
+    Return all jobs saved by the authenticated member, most recently saved first.
+    """
+    actor_id, _ = current_user
+    return db.get_saved_jobs_for_member(actor_id)
 
 
 # ---------------------------------------------------------------------------
