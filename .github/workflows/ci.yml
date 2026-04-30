@@ -61,4 +61,8 @@ jobs:
           MYSQL_DATABASE: linkedin_distributed_systems
         run: pytest tests/ -v
       - name: Docker Compose validation
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          REDIS_PASSWORD: redis
+          SECRET_KEY: ci-secret-key
         run: docker compose config -q
