@@ -667,7 +667,9 @@ def get_city_distribution(job_id: str, window_days: int = 30) -> List[Dict[str, 
             if "Table definition has changed" not in str(e):
                 raise
             last_error = e
-            logger.warning("Retrying get_city_distribution after transient MySQL error: %s", e)
+            logger.warning(
+                "Retrying get_city_distribution after transient MySQL error: %s", e
+            )
         finally:
             conn.close()
     if last_error:

@@ -132,7 +132,9 @@ def get_application_read(
     application_id: str,
     current_user: str = Depends(get_current_member),
 ):
-    return get_application(GetApplicationRequest(application_id=application_id), current_user)
+    return get_application(
+        GetApplicationRequest(application_id=application_id), current_user
+    )
 
 
 @router.post("/applications/byJob", response_model=PaginatedApplicationsResponse)
@@ -159,14 +161,18 @@ def list_applications_by_member(
             detail="Not authorized to list applications for this member",
         )
     try:
-        return db.list_applications_by_member(str(req.member_id), req.page, req.page_size)
+        return db.list_applications_by_member(
+            str(req.member_id), req.page, req.page_size
+        )
     except PoolError:
         raise HTTPException(
             status_code=503, detail="Database connection pool exhausted"
         )
 
 
-@router.get("/applications/member/{member_id}", response_model=PaginatedApplicationsResponse)
+@router.get(
+    "/applications/member/{member_id}", response_model=PaginatedApplicationsResponse
+)
 def list_applications_by_member_read(
     member_id: str,
     page: int = Query(default=1, ge=1),
@@ -174,7 +180,9 @@ def list_applications_by_member_read(
     current_member: str = Depends(get_current_member),
 ):
     return list_applications_by_member(
-        ApplicationsByMemberRequest(member_id=member_id, page=page, page_size=page_size),
+        ApplicationsByMemberRequest(
+            member_id=member_id, page=page, page_size=page_size
+        ),
         current_member,
     )
 
