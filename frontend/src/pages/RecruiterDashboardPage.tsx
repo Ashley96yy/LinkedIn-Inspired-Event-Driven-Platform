@@ -735,30 +735,111 @@ const workModes = [
   { value: "onsite", label: "Onsite" },
 ];
 
+const JOB_LOCATIONS = [
+  "San Jose, CA",
+  "San Francisco, CA",
+  "Santa Clara, CA",
+  "Sunnyvale, CA",
+  "Mountain View, CA",
+  "Palo Alto, CA",
+  "Fremont, CA",
+  "Oakland, CA",
+  "Berkeley, CA",
+  "Los Angeles, CA",
+  "Seattle, WA",
+  "New York, NY",
+  "Austin, TX",
+  "Remote",
+  "Hybrid - Bay Area",
+  "United States",
+];
+
+const JOB_INDUSTRIES = [
+  "Technology",
+  "Software / IT Services",
+  "Data Analytics",
+  "Artificial Intelligence",
+  "Cybersecurity",
+  "Cloud Computing",
+  "Finance",
+  "Healthcare",
+  "Education",
+  "E-commerce",
+  "Consulting",
+  "Telecommunications",
+  "Manufacturing",
+  "Media",
+  "Government",
+  "Nonprofit",
+];
+
+const JOB_SKILL_GROUPS: { group: string; skills: string[] }[] = [
+  {
+    group: "Programming",
+    skills: ["Python", "Java", "JavaScript", "TypeScript", "C++", "SQL"],
+  },
+  {
+    group: "Frontend",
+    skills: ["React", "HTML", "CSS", "Tailwind CSS"],
+  },
+  {
+    group: "Backend",
+    skills: ["FastAPI", "Flask", "Node.js", "REST APIs"],
+  },
+  {
+    group: "Data",
+    skills: ["Pandas", "NumPy", "Tableau", "Power BI", "Excel", "Snowflake", "ETL", "Airflow", "dbt"],
+  },
+  {
+    group: "Cloud / DevOps",
+    skills: ["AWS", "Docker", "Kubernetes", "Git", "CI/CD"],
+  },
+  {
+    group: "AI / ML",
+    skills: ["Machine Learning", "Deep Learning", "NLP", "TensorFlow", "PyTorch"],
+  },
+];
+
 function CreateJobModal({ busy, onCreate, onClose }: CreateJobModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
+  const [locationOther, setLocationOther] = useState("");
   const [employmentType, setEmploymentType] = useState("full_time");
   const [workMode, setWorkMode] = useState("hybrid");
   const [industry, setIndustry] = useState("");
-  const [skillsInput, setSkillsInput] = useState("");
+  const [industryOther, setIndustryOther] = useState("");
+  const [skills, setSkills] = useState<string[]>([]);
+  const [customSkill, setCustomSkill] = useState("");
   const [salaryMin, setSalaryMin] = useState("");
   const [salaryMax, setSalaryMax] = useState("");
 
+  const addSkill = (value: string) => {
+    const normalized = value.trim();
+    if (!normalized) return;
+    setSkills((prev) =>
+      prev.some((s) => s.toLowerCase() === normalized.toLowerCase())
+        ? prev
+        : [...prev, normalized],
+    );
+  };
+
+  const removeSkill = (value: string) => {
+    setSkills((prev) => prev.filter((s) => s !== value));
+  };
+
+  const resolvedLocation = location === "other" ? locationOther.trim() : location;
+  const resolvedIndustry = industry === "other" ? industryOther.trim() || undefined : industry || undefined;
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const skills = skillsInput
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
     onCreate({
       title: title.trim(),
       description: description.trim(),
-      location: location.trim(),
+      location: resolvedLocation,
       employment_type: employmentType,
       work_mode: workMode,
-      industry: industry.trim() || undefined,
+      industry: resolvedIndustry,
       skills_required: skills.length > 0 ? skills : undefined,
       salary_min: salaryMin ? Number(salaryMin) : undefined,
       salary_max: salaryMax ? Number(salaryMax) : undefined,
@@ -787,16 +868,43 @@ function CreateJobModal({ busy, onCreate, onClose }: CreateJobModalProps) {
               value={title}
             />
           </label>
-          <label className="linkedin-label">
-            Location *
-            <input
-              className="linkedin-input"
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder="e.g. San Francisco, CA"
-              required
-              value={location}
-            />
-          </label>
+
+          {/* Location */}
+          <div className="grid gap-2">
+            <label className="linkedin-label">
+              Location *
+              <select
+                className="linkedin-input"
+                onChange={(e) => {
+                  setLocation(e.target.value);
+                  setLocationOther("");
+                }}
+                required
+                value={location}
+              >
+                <option disabled value="">
+                  Select a location
+                </option>
+                {JOB_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+                <option value="other">Other (specify below)</option>
+              </select>
+            </label>
+            {location === "other" && (
+              <input
+                autoFocus
+                className="linkedin-input"
+                onChange={(e) => setLocationOther(e.target.value)}
+                placeholder="Enter custom location"
+                required
+                value={locationOther}
+              />
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <label className="linkedin-label">
               Employment type *
@@ -827,24 +935,107 @@ function CreateJobModal({ busy, onCreate, onClose }: CreateJobModalProps) {
               </select>
             </label>
           </div>
-          <label className="linkedin-label">
-            Industry
-            <input
-              className="linkedin-input"
-              onChange={(e) => setIndustry(e.target.value)}
-              placeholder="e.g. Technology"
-              value={industry}
-            />
-          </label>
-          <label className="linkedin-label">
-            Required skills (comma-separated)
-            <input
-              className="linkedin-input"
-              onChange={(e) => setSkillsInput(e.target.value)}
-              placeholder="React, Python, SQL..."
-              value={skillsInput}
-            />
-          </label>
+
+          {/* Industry */}
+          <div className="grid gap-2">
+            <label className="linkedin-label">
+              Industry
+              <select
+                className="linkedin-input"
+                onChange={(e) => {
+                  setIndustry(e.target.value);
+                  setIndustryOther("");
+                }}
+                value={industry}
+              >
+                <option value="">Select an industry</option>
+                {JOB_INDUSTRIES.map((ind) => (
+                  <option key={ind} value={ind}>
+                    {ind}
+                  </option>
+                ))}
+                <option value="other">Other (specify below)</option>
+              </select>
+            </label>
+            {industry === "other" && (
+              <input
+                autoFocus
+                className="linkedin-input"
+                onChange={(e) => setIndustryOther(e.target.value)}
+                placeholder="Enter custom industry"
+                value={industryOther}
+              />
+            )}
+          </div>
+
+          {/* Required skills */}
+          <div className="grid gap-2">
+            <label className="linkedin-label">
+              Required skills
+              <select
+                className="linkedin-input"
+                defaultValue=""
+                onChange={(e) => {
+                  addSkill(e.target.value);
+                  e.target.value = "";
+                }}
+              >
+                <option value="">Select a skill to add</option>
+                {JOB_SKILL_GROUPS.map((group) => (
+                  <optgroup key={group.group} label={group.group}>
+                    {group.skills.map((skill) => (
+                      <option key={skill} value={skill}>
+                        {skill}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {skills.map((skill) => (
+                <button
+                  className="linkedin-pill min-h-8 px-3 text-xs"
+                  key={skill}
+                  onClick={() => removeSkill(skill)}
+                  type="button"
+                >
+                  {skill} ×
+                </button>
+              ))}
+              {skills.length === 0 && (
+                <p className="text-xs font-semibold text-linkedin-muted">
+                  No skills added yet. Select from the dropdown or add a custom skill below.
+                </p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <input
+                className="linkedin-input"
+                onChange={(e) => setCustomSkill(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addSkill(customSkill);
+                    setCustomSkill("");
+                  }
+                }}
+                placeholder="Add a custom skill"
+                value={customSkill}
+              />
+              <button
+                className="linkedin-secondary min-h-12 shrink-0 px-4"
+                onClick={() => {
+                  addSkill(customSkill);
+                  setCustomSkill("");
+                }}
+                type="button"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <label className="linkedin-label">
               Salary min (USD)
