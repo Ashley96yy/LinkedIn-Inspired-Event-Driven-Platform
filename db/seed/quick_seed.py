@@ -5,7 +5,10 @@ Populates MySQL and MongoDB with realistic fake data for local dev/demo.
 Run from repo root:
   MYSQL_PORT=3307 python3 db/seed/quick_seed.py
 """
-import os, uuid, random, json
+import json
+import os
+import random
+import uuid
 from datetime import datetime, timedelta, timezone
 
 try:
@@ -190,7 +193,7 @@ conn.commit()
 print(f"    ✓ {app_count} applications")
 
 # ── Connection requests + connections ─────────────────────────────────────────
-print(f"[5/5] Seeding connection requests …")
+print("[5/5] Seeding connection requests …")
 used_conn_pairs = set()
 req_count = 0
 conn_count = 0

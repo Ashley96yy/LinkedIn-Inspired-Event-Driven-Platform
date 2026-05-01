@@ -1,4 +1,3 @@
-import os
 import uuid
 from datetime import datetime, timezone
 from pymongo import MongoClient
