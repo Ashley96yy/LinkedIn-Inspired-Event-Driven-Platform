@@ -443,17 +443,36 @@ def get_jobs_by_recruiter(
     """
     Return all jobs (any status) posted by the given recruiter,
     sorted newest-first. Supports pagination via limit/offset.
+    Uses a live COUNT from the applications table instead of the cached
+    applicants_count column so the tile and job card always show the real number.
     """
     conn = get_connection()
     try:
         cursor = conn.cursor()
+        # Fetch jobs first, then get live applicants counts in one query.
         cursor.execute(
             "SELECT * FROM jobs WHERE recruiter_id = %s "
             "ORDER BY posted_at DESC LIMIT %s OFFSET %s",
             (recruiter_id, limit, offset),
         )
         rows = cursor.fetchall()
-        return [_row_to_dict(r, cursor) for r in rows]
+        jobs = [_row_to_dict(r, cursor) for r in rows]
+
+        if jobs:
+            # Overwrite applicants_count with live COUNT from applications table
+            # so the recruiter dashboard always shows the real number.
+            job_ids = [j["job_id"] for j in jobs]
+            placeholders = ", ".join(["%s"] * len(job_ids))
+            cursor.execute(
+                f"SELECT job_id, COUNT(*) AS cnt FROM applications "
+                f"WHERE job_id IN ({placeholders}) GROUP BY job_id",
+                job_ids,
+            )
+            counts = {r[0]: r[1] for r in cursor.fetchall()}
+            for j in jobs:
+                j["applicants_count"] = counts.get(j["job_id"], 0)
+
+        return jobs
     finally:
         conn.close()
 
@@ -696,6 +715,24 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
             "timestamp": {"$gte": since},
         }
     )
+
+    # Fallback: if MongoDB has no view events (e.g. Kafka pipeline is down),
+    # use the all-time views_count from MySQL so the funnel is never misleadingly 0.
+    if views == 0:
+        try:
+            _conn = get_connection()
+            try:
+                _cur = _conn.cursor()
+                _cur.execute(
+                    "SELECT views_count FROM jobs WHERE job_id = %s", (job_id,)
+                )
+                row = _cur.fetchone()
+                if row and row[0]:
+                    views = row[0]
+            finally:
+                _conn.close()
+        except Exception:
+            pass  # Non-fatal: keep views = 0 if MySQL also fails
 
     saves = mongo_db.events.count_documents(
         {

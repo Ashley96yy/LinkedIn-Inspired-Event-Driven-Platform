@@ -43,10 +43,8 @@ def handle_application_submitted(event: dict, mysql_conn) -> None:
     if cursor.rowcount == 0:
         raise ValueError(f"Application not found for workflow: {application_id}")
 
-    cursor.execute(
-        "UPDATE jobs SET applicants_count = applicants_count + 1 WHERE job_id = %s",
-        (job_id,),
-    )
+    # applicants_count is now incremented synchronously in db.submit_application,
+    # so we skip the update here to avoid double-counting.
     cursor.close()
 
     try:
