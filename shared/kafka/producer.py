@@ -114,6 +114,46 @@ class KafkaProducer:
         )
         return envelope
 
+    def publish(self, topic: str, payload: dict) -> None:
+        """
+        Generic publish method for backward compatibility and outbox sweeping.
+        Automatically derives event_type and entity info from payload if possible,
+        otherwise uses defaults.
+        """
+        # Attempt to derive actor and entity from payload for the envelope
+        event_type = payload.get("event_type", "unknown.event")
+        actor_id = payload.get("requester_id") or payload.get("actor_id") or "system"
+        entity_type = payload.get("entity_type", "connection")
+        entity_id = payload.get("aggregate_id") or payload.get("request_id") or "unknown"
+
+        # If payload already looks like an envelope, just publish it
+        if "event_type" in payload and "actor_id" in payload and "entity" in payload:
+            envelope = payload
+        else:
+            try:
+                from shared.kafka.envelope import build_envelope
+                envelope = build_envelope(
+                    event_type=event_type,
+                    actor_id=actor_id,
+                    entity_type=entity_type,
+                    entity_id=entity_id,
+                    payload=payload
+                )
+            except Exception:
+                # Fallback to raw payload if envelope building fails
+                envelope = payload
+
+        try:
+            self._producer.produce(
+                topic=topic,
+                value=json.dumps(envelope).encode("utf-8"),
+                on_delivery=self._delivery_callback,
+            )
+            self._producer.flush(timeout=5.0)
+        except Exception as e:
+            logger.error(f"Failed to publish to {topic}: {e}")
+            raise
+
     def close(self):
         """Flush any remaining messages and shut down cleanly."""
         self._producer.flush(timeout=10.0)
