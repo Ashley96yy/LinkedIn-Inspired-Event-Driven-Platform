@@ -135,7 +135,12 @@ export function NetworkPage() {
     }
   };
 
-  const pendingRequests = requests.filter((r) => r.status === "pending");
+  const incomingRequests = requests.filter(
+    (r) => r.status === "pending" && r.receiver_id === session?.id,
+  );
+  const outgoingRequests = requests.filter(
+    (r) => r.status === "pending" && r.requester_id === session?.id,
+  );
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5">
@@ -156,33 +161,40 @@ export function NetworkPage() {
       <section className="linkedin-card p-5">
         <h2 className="mb-4 text-lg font-bold text-linkedin-text">
           Pending invitations
-          {pendingRequests.length > 0 ? (
+          {incomingRequests.length > 0 ? (
             <span className="ml-2 rounded-full bg-linkedin-blue px-2.5 py-0.5 text-xs font-bold text-white">
-              {pendingRequests.length}
+              {incomingRequests.length}
             </span>
           ) : null}
         </h2>
-        {pendingRequests.length === 0 ? (
+        {incomingRequests.length === 0 ? (
           <EmptyState>No pending invitations.</EmptyState>
         ) : (
           <div className="grid gap-3">
-            {pendingRequests.map((req) => (
+            {incomingRequests.map((req) => (
               <div
                 className="flex items-center justify-between gap-4 rounded-lg border border-linkedin-border p-4"
                 key={req.request_id}
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-linkedin-text">
-                    {displayMember(req.requester_id)}
-                  </p>
-                  {req.message ? (
-                    <p className="mt-1 text-xs italic text-linkedin-muted">
-                      "{req.message}"
+                <div className="flex min-w-0 items-center gap-3">
+                  <MemberAvatar
+                    name={displayMember(req.requester_id)}
+                    profile={memberProfiles[req.requester_id]}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-linkedin-text">
+                      {displayMember(req.requester_id)}
                     </p>
-                  ) : null}
-                  <p className="mt-1 text-xs text-linkedin-muted">
-                    Received {formatDate(req.created_at)}
-                  </p>
+                    {req.message ? (
+                      <p className="mt-1 text-xs italic text-linkedin-muted">
+                        "{req.message}"
+                      </p>
+                    ) : null}
+                    <p className="mt-1 text-xs text-linkedin-muted">
+                      Received {formatDate(req.created_at)}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <button
@@ -204,6 +216,46 @@ export function NetworkPage() {
                     Ignore
                   </button>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="linkedin-card p-5">
+        <h2 className="mb-4 text-lg font-bold text-linkedin-text">
+          Sent invitations
+          {outgoingRequests.length > 0 ? (
+            <span className="ml-2 text-sm font-semibold text-linkedin-muted">
+              {outgoingRequests.length}
+            </span>
+          ) : null}
+        </h2>
+        {outgoingRequests.length === 0 ? (
+          <EmptyState>No sent invitations.</EmptyState>
+        ) : (
+          <div className="grid gap-3">
+            {outgoingRequests.map((req) => (
+              <div
+                className="flex items-center justify-between gap-4 rounded-lg border border-linkedin-border p-4"
+                key={req.request_id}
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-linkedin-text">
+                    {displayMember(req.receiver_id)}
+                  </p>
+                  {req.message ? (
+                    <p className="mt-1 text-xs italic text-linkedin-muted">
+                      "{req.message}"
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-xs text-linkedin-muted">
+                    Sent {formatDate(req.created_at)}
+                  </p>
+                </div>
+                <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold text-linkedin-muted">
+                  Pending
+                </span>
               </div>
             ))}
           </div>
@@ -232,7 +284,14 @@ export function NetworkPage() {
                   className="flex items-center justify-between gap-3 rounded-lg border border-linkedin-border px-4 py-3"
                   key={conn.connection_id}
                 >
-                  <p className="text-sm font-semibold text-linkedin-text">{displayMember(otherId)}</p>
+                  <div className="flex items-center gap-3">
+                    <MemberAvatar
+                      name={displayMember(otherId)}
+                      profile={memberProfiles[otherId]}
+                      size="sm"
+                    />
+                    <p className="text-sm font-semibold text-linkedin-text">{displayMember(otherId)}</p>
+                  </div>
                   <p className="text-xs text-linkedin-muted">
                     Connected {formatDate(conn.created_at)}
                   </p>

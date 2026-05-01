@@ -37,6 +37,12 @@ export function MessagesPage() {
     [profiles],
   );
 
+  const otherParticipantId = useCallback(
+    (thread: Thread) =>
+      thread.participant_ids.find((memberId) => memberId !== session?.id) ?? "",
+    [session?.id],
+  );
+
   const searchPeople = useCallback(async (query: string) => {
     if (!session || query.length < 2) {
       setPeopleResults([]);
@@ -48,6 +54,7 @@ export function MessagesPage() {
       setPeopleResults(results.filter(p => p.member_id !== session.id));
     } catch (err) {
       console.error("People search failed", err);
+      setError(describeError(err));
     } finally {
       setSearchingPeople(false);
     }
@@ -84,10 +91,11 @@ export function MessagesPage() {
       const result = await api.messageThreads(session.id, session.token);
       setThreads(result);
       setSelectedThreadId((current) => current ?? result[0]?.thread_id ?? null);
+      setReceiverId((current) => current || (result[0] ? otherParticipantId(result[0]) : ""));
     } catch (loadError) {
       setError(describeError(loadError));
     }
-  }, [session]);
+  }, [otherParticipantId, session]);
 
   const loadMessages = useCallback(
     async (threadId: string) => {
@@ -125,6 +133,13 @@ export function MessagesPage() {
   }, [loadMessages, selectedThreadId, threads, session?.id]);
 
   useEffect(() => {
+    const selectedThread = threads.find((thread) => thread.thread_id === selectedThreadId);
+    if (selectedThread) {
+      setReceiverId(otherParticipantId(selectedThread));
+    }
+  }, [otherParticipantId, selectedThreadId, threads]);
+
+  useEffect(() => {
     const memberId = searchParams.get("member");
     if (memberId && memberId !== session?.id) {
       setReceiverId(memberId);
@@ -148,6 +163,12 @@ export function MessagesPage() {
     setBusy(true);
     setMessage(null);
     setError(null);
+    const trimmedReceiverId = receiverId.trim();
+    if (!trimmedReceiverId) {
+      setBusy(false);
+      setError("Choose a thread or enter a receiver member ID.");
+      return;
+    }
     try {
       const targetId = receiverId.trim();
       if (!targetId) {
@@ -158,7 +179,6 @@ export function MessagesPage() {
       const sent = await api.sendMessage(session.id, targetId, text.trim(), session.token);
       setMessage("Message sent.");
       setText("");
-      setReceiverId("");
       setSelectedThreadId(sent.thread_id);
       await loadThreads();
       await loadMessages(sent.thread_id);

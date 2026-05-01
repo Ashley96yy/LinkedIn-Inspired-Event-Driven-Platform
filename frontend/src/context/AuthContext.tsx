@@ -57,14 +57,6 @@ function persistSession(session: Session | null) {
   }
 }
 
-function namePartsFromEmail(email: string): { firstName: string; lastName: string } {
-  const displayName = displayNameFromEmail(email);
-  const [firstName, ...rest] = displayName.split(" ").filter(Boolean);
-  return {
-    firstName: firstName || "LinkedIn",
-    lastName: rest.join(" ") || "Member",
-  };
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => {
@@ -199,7 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setApiSessionMemberId(session?.role === "member" ? session.id : null);
     if (session?.role === "member" && !session.profile) {
-      void refreshMemberProfile();
+      void refreshMemberProfile().catch(() => {});
     }
   }, [refreshMemberProfile, session]);
 
