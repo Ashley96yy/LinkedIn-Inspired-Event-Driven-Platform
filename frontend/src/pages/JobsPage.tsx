@@ -101,7 +101,15 @@ export function JobsPage() {
 
   useEffect(() => {
     setApplied(false);
-  }, [selectedJob]);
+    if (!session || !selectedJob) return;
+    // Check if the member has already applied to this job to prevent duplicate submissions
+    void api.applicationsByMember(session.id, session.token, 1, 100).then((result) => {
+      const alreadyApplied = result.items.some(
+        (application) => application.job_id === selectedJob.job_id
+      );
+      if (alreadyApplied) setApplied(true);
+    }).catch(() => null);
+  }, [selectedJob, session]);
 
   const chooseJob = (job: Job) => {
     setSelectedJob(job);

@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2, Plus, Sparkles, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import { BarChart, LineChart, MetricTile } from "../components/Charts";
+import { MetricTile } from "../components/Charts";
 import { EmptyState } from "../components/EmptyState";
 import { Feedback } from "../components/Feedback";
 import { StatusPill } from "../components/StatusPill";
-import { performanceCharts } from "../data/performance";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, aiProgressUrl, api } from "../services/api";
 import type {
@@ -46,7 +45,12 @@ function describeError(error: unknown): string {
 export function RecruiterDashboardPage() {
   const { session } = useAuth();
   const [jobs, setJobs] = useState<Job[]>([]);
+  const selectedJobRef = useRef<Job | null>(null); // ref so load() can read current selected job without being in its deps
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const _setSelectedJob = (job: Job | null) => {
+    selectedJobRef.current = job;
+    setSelectedJob(job);
+  };
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [members, setMembers] = useState<Record<string, MemberProfile>>({});
   const [dashboard, setDashboard] = useState<RecruiterDashboard | null>(null);
@@ -78,6 +82,18 @@ export function RecruiterDashboardPage() {
       ]);
       setApplications(applicationResult.items);
       setFunnel(funnelResult);
+
+      // Sync applicants_count from the live funnel count so the Applicants tile
+      // and the job card both show the correct number without a full reload.
+      const liveCount = funnelResult.applications ?? 0;
+      setJobs((prev) =>
+        prev.map((j) => j.job_id === jobId ? { ...j, applicants_count: liveCount } : j)
+      );
+      _setSelectedJob(
+        selectedJobRef.current?.job_id === jobId
+          ? { ...selectedJobRef.current, applicants_count: liveCount }
+          : selectedJobRef.current
+      );
 
       const missing = Array.from(
         new Set(applicationResult.items.map((application) => application.member_id)),
@@ -111,11 +127,17 @@ export function RecruiterDashboardPage() {
 
       if (jobsResult.status === "fulfilled") {
         setJobs(jobsResult.value);
-        const first = jobsResult.value[0] ?? null;
-        setSelectedJob(first);
-        if (first) {
+        // Preserve the currently selected job after reload (e.g. after closeJob).
+        // Fall back to the first job only on initial load when nothing is selected.
+        const currentId = selectedJobRef.current?.job_id;
+        const toSelect =
+          (currentId && jobsResult.value.find((j) => j.job_id === currentId)) ||
+          jobsResult.value[0] ||
+          null;
+        _setSelectedJob(toSelect);
+        if (toSelect) {
           try {
-            await loadApplicationsForJob(first.job_id);
+            await loadApplicationsForJob(toSelect.job_id);
           } catch (applicationsError) {
             setApplications([]);
             setFunnel(null);
@@ -127,7 +149,7 @@ export function RecruiterDashboardPage() {
         }
       } else {
         setJobs([]);
-        setSelectedJob(null);
+        _setSelectedJob(null);
         setApplications([]);
         setFunnel(null);
         nextError = describeError(jobsResult.reason);
@@ -208,7 +230,7 @@ export function RecruiterDashboardPage() {
   }, [aiStatus, aiTask, refreshAi]);
 
   const chooseJob = async (job: Job) => {
-    setSelectedJob(job);
+    _setSelectedJob(job);
     setError(null);
     setMessage(null);
     try {
@@ -331,32 +353,6 @@ export function RecruiterDashboardPage() {
     }
   };
 
-  const analyticsCharts = useMemo(
-    () => ({
-      topApplications:
-        dashboard?.top_jobs_by_applications.map((job) => ({
-          label: job.title,
-          value: job.applications,
-        })) ?? [],
-      lowTraction:
-        dashboard?.low_traction_jobs.map((job) => ({
-          label: job.title,
-          value: job.applications,
-        })) ?? [],
-      city:
-        dashboard?.city_distribution.map((city) => ({
-          label: [city.city, city.state].filter(Boolean).join(", "),
-          value: city.applications,
-        })) ?? [],
-      clicks:
-        dashboard?.clicks_per_job.map((job) => ({
-          label: job.title,
-          value: job.clicks,
-        })) ?? [],
-    }),
-    [dashboard],
-  );
-
   return (
     <div className="grid gap-6">
       <section className="grid grid-cols-3 gap-4 max-md:grid-cols-1">
@@ -409,15 +405,17 @@ export function RecruiterDashboardPage() {
             </div>
             <div className="grid gap-3">
               {jobs.map((job) => (
-                <button
-                  className={`grid gap-3 rounded-lg border p-4 text-left transition ${
+                <div
+                  className={`grid gap-3 rounded-lg border p-4 text-left transition cursor-pointer ${
                     selectedJob?.job_id === job.job_id
                       ? "border-linkedin-blue bg-linkedin-blue-light"
                       : "border-linkedin-border bg-white hover:border-linkedin-blue"
                   }`}
                   key={job.job_id}
                   onClick={() => void chooseJob(job)}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") void chooseJob(job); }}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -455,7 +453,7 @@ export function RecruiterDashboardPage() {
                     <span>{formatNumber(job.views_count)} views</span>
                     <span>{humanize(job.work_mode)}</span>
                   </div>
-                </button>
+                </div>
               ))}
               {jobs.length === 0 ? (
                 <EmptyState>No jobs returned for this recruiter.</EmptyState>
@@ -675,40 +673,6 @@ export function RecruiterDashboardPage() {
         </aside>
       </section>
 
-      <section>
-        <div className="mb-4">
-          <p className="text-xs font-bold uppercase text-linkedin-blue">
-            Mandatory Performance Bar Charts
-          </p>
-          <h2 className="text-2xl font-bold text-linkedin-text">
-            B vs B+S vs B+S+K vs Optimizations
-          </h2>
-        </div>
-        <div className="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
-          {performanceCharts.map((chart) => (
-            <BarChart
-              data={chart.data}
-              key={chart.title}
-              subtitle={chart.subtitle}
-              title={chart.title}
-            />
-          ))}
-        </div>
-      </section>
-
-      <section className="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
-        <BarChart title="Top jobs by applications" data={analyticsCharts.topApplications} />
-        <BarChart title="Low traction jobs" data={analyticsCharts.lowTraction} />
-        <BarChart title="City-wise applications" data={analyticsCharts.city} />
-        <BarChart title="Clicks per job" data={analyticsCharts.clicks} />
-        <LineChart
-          data={
-            dashboard?.saves_per_day.map((d) => ({ label: d.date, value: d.saves })) ?? []
-          }
-          subtitle={`${dashboard?.window_days ?? 30} days`}
-          title="Saved jobs per day"
-        />
-      </section>
 
       {showCreateJob && session ? (
         <CreateJobModal

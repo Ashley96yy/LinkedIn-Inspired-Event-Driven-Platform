@@ -116,6 +116,13 @@ def submit_application(data: dict) -> dict:
                 data.get("idempotency_key"),
             ),
         )
+        # Increment applicants_count directly on submit so the count is
+        # immediately accurate without waiting for the Kafka consumer.
+        cursor.execute(
+            "UPDATE jobs SET applicants_count = applicants_count + 1 WHERE job_id = %s",
+            (data["job_id"],),
+        )
+
         if _kafka_enabled():
             save_outbox_event(
                 cursor=cursor,
@@ -129,6 +136,15 @@ def submit_application(data: dict) -> dict:
                 },
             )
         conn.commit()
+
+        # Invalidate Redis cache so the updated applicants_count is served
+        # immediately on the next /jobs/get call.
+        try:
+            from shared.redis.cache import cache_delete
+            from shared.redis.keys import CacheKey
+            cache_delete(CacheKey.job(data["job_id"]))
+        except Exception as cache_err:
+            pass  # Non-fatal: stale cache will expire naturally
     except IntegrityError as e:
         conn.rollback()
         msg = str(e)
