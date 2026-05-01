@@ -143,7 +143,7 @@ def submit_application(data: dict) -> dict:
             from shared.redis.cache import cache_delete
             from shared.redis.keys import CacheKey
             cache_delete(CacheKey.job(data["job_id"]))
-        except Exception as cache_err:
+        except Exception:
             pass  # Non-fatal: stale cache will expire naturally
     except IntegrityError as e:
         conn.rollback()
