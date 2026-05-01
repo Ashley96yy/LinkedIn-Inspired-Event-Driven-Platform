@@ -6,6 +6,7 @@ import {
   PublicOnlyRoute,
 } from "./components/Layout";
 import { AuthProvider } from "./context/AuthContext";
+import { RecruiterLayout } from "./layouts/RecruiterLayout";
 import { ApplicationsPage } from "./pages/ApplicationsPage";
 import { AiTaskPage } from "./pages/AiTaskPage";
 import {
@@ -21,6 +22,10 @@ import { MessagesPage } from "./pages/MessagesPage";
 import { NetworkPage } from "./pages/NetworkPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RecruiterDashboardPage } from "./pages/RecruiterDashboardPage";
+import { ApplicantsPage } from "./pages/recruiter/ApplicantsPage";
+import { DashboardPage } from "./pages/recruiter/DashboardPage";
+import { JobPostingsPage } from "./pages/recruiter/JobPostingsPage";
+import { ProfilePage as RecruiterProfilePage } from "./pages/recruiter/ProfilePage";
 
 function NotFoundPage() {
   return (
@@ -62,10 +67,17 @@ export default function App() {
           </Route>
 
           <Route element={<ProtectedRoute roles={["recruiter"]} />}>
-            <Route element={<AppLayout />}>
-              <Route path="recruiter/dashboard" element={<RecruiterDashboardPage />} />
-              <Route path="recruiter/jobs" element={<Navigate replace to="/recruiter/dashboard" />} />
+            <Route element={<RecruiterLayout />}>
+              <Route path="recruiter" element={<DashboardPage />} />
+              <Route path="recruiter/jobs" element={<JobPostingsPage />} />
+              <Route
+                path="recruiter/jobs/:jobId/applicants"
+                element={<ApplicantsPage />}
+              />
               <Route path="recruiter/ai/:taskId" element={<AiTaskPage />} />
+              <Route path="recruiter/profile" element={<RecruiterProfilePage />} />
+              <Route path="recruiter/dashboard" element={<Navigate replace to="/recruiter" />} />
+              <Route path="recruiter/legacy" element={<RecruiterDashboardPage />} />
             </Route>
           </Route>
 
