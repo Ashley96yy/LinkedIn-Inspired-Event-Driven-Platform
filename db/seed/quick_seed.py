@@ -5,6 +5,7 @@ Populates MySQL and MongoDB with realistic fake data for local dev/demo.
 Run from repo root:
   MYSQL_PORT=3307 python3 db/seed/quick_seed.py
 """
+
 import json
 import os
 import random
