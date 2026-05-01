@@ -26,6 +26,7 @@ class FunnelResponse(BaseModel):
     views: int
     saves: int
     applications: int
+    pipeline_healthy: bool = True
     view_to_save_pct: Optional[float] = None
     save_to_apply_pct: Optional[float] = None
     view_to_apply_pct: Optional[float] = None

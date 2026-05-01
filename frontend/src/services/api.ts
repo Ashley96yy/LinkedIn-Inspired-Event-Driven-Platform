@@ -1,4 +1,5 @@
 import type {
+  AiTaskListItem,
   AiTaskResult,
   AiTaskStatus,
   AiTaskSummary,
@@ -6,6 +7,7 @@ import type {
   Connection,
   ConnectionRequest,
   Funnel,
+  GeoDistributionPoint,
   Job,
   MemberDashboard,
   MemberProfile,
@@ -360,6 +362,15 @@ export const api = {
     );
   },
 
+  analyticsGeo(jobId: string, token: string, windowDays = 30) {
+    return post<GeoDistributionPoint[]>(
+      "job",
+      "/analytics/geo",
+      { job_id: jobId, window_days: windowDays },
+      { token },
+    );
+  },
+
   submitApplication(payload: {
     job_id: string;
     member_id: string;
@@ -459,6 +470,15 @@ export const api = {
         decision,
         edited_output: editedOutput || undefined,
       },
+      { token },
+    );
+  },
+
+  listAiTasks(recruiterId: string, token: string, limit = 50) {
+    return post<AiTaskListItem[]>(
+      "ai",
+      "/tasks/byRecruiter",
+      { recruiter_id: recruiterId, limit },
       { token },
     );
   },

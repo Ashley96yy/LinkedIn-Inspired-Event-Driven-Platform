@@ -21,8 +21,9 @@ import { MemberHomePage } from "./pages/MemberHomePage";
 import { MessagesPage } from "./pages/MessagesPage";
 import { NetworkPage } from "./pages/NetworkPage";
 import { ProfilePage } from "./pages/ProfilePage";
-import { RecruiterDashboardPage } from "./pages/RecruiterDashboardPage";
 import { ApplicantsPage } from "./pages/recruiter/ApplicantsPage";
+import { AiTasksPage } from "./pages/recruiter/AiTasksPage";
+import { ConnectionsPage } from "./pages/recruiter/ConnectionsPage";
 import { DashboardPage } from "./pages/recruiter/DashboardPage";
 import { JobPostingsPage } from "./pages/recruiter/JobPostingsPage";
 import { ProfilePage as RecruiterProfilePage } from "./pages/recruiter/ProfilePage";
@@ -74,10 +75,11 @@ export default function App() {
                 path="recruiter/jobs/:jobId/applicants"
                 element={<ApplicantsPage />}
               />
+              <Route path="recruiter/ai" element={<AiTasksPage />} />
               <Route path="recruiter/ai/:taskId" element={<AiTaskPage />} />
               <Route path="recruiter/profile" element={<RecruiterProfilePage />} />
+              <Route path="recruiter/connections" element={<ConnectionsPage />} />
               <Route path="recruiter/dashboard" element={<Navigate replace to="/recruiter" />} />
-              <Route path="recruiter/legacy" element={<RecruiterDashboardPage />} />
             </Route>
           </Route>
 

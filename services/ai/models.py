@@ -117,6 +117,21 @@ class TaskResultResponse(BaseModel):
     outreach_draft: Optional[str] = None
 
 
+class TasksByRecruiterRequest(BaseModel):
+    recruiter_id: str = Field(..., min_length=1)
+    limit: int = Field(50, ge=1, le=200)
+
+
+class TaskListItemResponse(BaseModel):
+    task_id: str
+    task_type: str
+    job_id: str
+    status: str
+    current_step: Optional[str] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
 # ---------------------------------------------------------------------------
 # Metrics Dashboard (Task 32)
 # ---------------------------------------------------------------------------

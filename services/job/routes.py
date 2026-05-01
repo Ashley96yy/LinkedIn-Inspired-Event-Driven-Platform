@@ -10,6 +10,7 @@ Kafka events emitted (fire-and-forget, never block the response):
 import logging
 import os
 import threading
+import time
 from typing import List, Optional, Tuple
 from datetime import datetime, timezone
 
@@ -49,6 +50,8 @@ from shared.redis.config import TTL
 
 logger = logging.getLogger(__name__)
 _kafka_producer = KafkaProducer()
+_job_owner_cache: dict[str, tuple[str, float]] = {}
+_JOB_OWNER_CACHE_TTL_SECONDS = 300.0
 
 
 router = APIRouter()
@@ -93,6 +96,21 @@ def _emit_kafka_event(
             logger.warning("Kafka emit failed for %s on %s: %s", event_type, topic, exc)
 
     threading.Thread(target=_produce, daemon=True).start()
+
+
+def _get_job_recruiter_cached(job_id: str) -> Optional[str]:
+    now = time.time()
+    cached = _job_owner_cache.get(job_id)
+    if cached and cached[1] > now:
+        return cached[0]
+    if cached:
+        _job_owner_cache.pop(job_id, None)
+
+    job = db.get_job(job_id)
+    recruiter_id = job.get("recruiter_id") if job else None
+    if recruiter_id:
+        _job_owner_cache[job_id] = (recruiter_id, now + _JOB_OWNER_CACHE_TTL_SECONDS)
+    return recruiter_id
 
 
 # ---------------------------------------------------------------------------
@@ -180,20 +198,28 @@ def get_job(
 
     if current_user is not None:
         actor_id, _ = current_user
-        db.increment_job_views(req.job_id)
-        if _kafka_enabled():
-            _emit_kafka_event(
-                topic="job.viewed",
+        # Exclude recruiter self-views from engagement metrics and clickstream events.
+        if actor_id != job["recruiter_id"]:
+            db.increment_job_views(req.job_id)
+            db.log_event(
                 event_type="job.viewed",
                 actor_id=actor_id,
-                entity_type="job",
-                entity_id=req.job_id,
-                payload={
-                    "city": None,
-                    "state": None,
-                    "source": "job_service",
-                },
+                entity={"entity_type": "job", "entity_id": req.job_id},
+                payload={"city": None, "state": None, "source": "job_service"},
             )
+            if _kafka_enabled():
+                _emit_kafka_event(
+                    topic="job.viewed",
+                    event_type="job.viewed",
+                    actor_id=actor_id,
+                    entity_type="job",
+                    entity_id=req.job_id,
+                    payload={
+                        "city": None,
+                        "state": None,
+                        "source": "job_service",
+                    },
+                )
 
     return job
 
@@ -226,7 +252,19 @@ def ingest_event(
         trace_id=trace_id,
     )
 
-    if _kafka_enabled():
+    should_emit = True
+    if event_type == "job.viewed":
+        job_id = entity.get("entity_id")
+        if isinstance(job_id, str):
+            try:
+                recruiter_id = _get_job_recruiter_cached(job_id)
+                if recruiter_id and recruiter_id == actor_id:
+                    should_emit = False
+            except Exception:  # noqa: BLE001
+                # Best-effort exclusion: on lookup/cache failure, keep ingest path non-blocking.
+                should_emit = True
+
+    if _kafka_enabled() and should_emit:
         _emit_kafka_event(
             topic=event_type,
             event_type=event_type,
@@ -327,6 +365,16 @@ def save_job(
     newly_saved = db.save_job_for_member(actor_id, req.job_id)
     if not newly_saved:
         raise HTTPException(status_code=409, detail="Job already saved")
+
+    db.log_event(
+        event_type="job.saved",
+        actor_id=actor_id,
+        entity={"entity_type": "job", "entity_id": req.job_id},
+        payload={
+            "saved_at": str(datetime.now(timezone.utc)),
+            "source": "job_service",
+        },
+    )
 
     if _kafka_enabled():
         _emit_kafka_event(

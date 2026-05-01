@@ -55,6 +55,8 @@ from services.ai.models import (
     TaskStatusResponse,
     TaskSubmitRequest,
     TaskSubmitResponse,
+    TaskListItemResponse,
+    TasksByRecruiterRequest,
 )
 from services.ai.resume_parser import parse_resume
 from services.ai.websocket_manager import forward_redis_to_ws
@@ -260,6 +262,18 @@ def task_result(
         shortlist=final.get("shortlist", []),
         outreach_draft=outreach,
     )
+
+
+@router.post("/ai/tasks/byRecruiter", response_model=list[TaskListItemResponse])
+def tasks_by_recruiter(
+    req: TasksByRecruiterRequest,
+    current_recruiter: str = Depends(get_current_recruiter),
+):
+    if req.recruiter_id != current_recruiter:
+        raise HTTPException(
+            status_code=403, detail="Cannot list another recruiter's tasks"
+        )
+    return db.list_tasks_by_recruiter(req.recruiter_id, req.limit)
 
 
 # ---------------------------------------------------------------------------

@@ -562,7 +562,7 @@ def log_event(
             "entity": entity,
             "payload": payload,
             "trace_id": trace_id,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(timezone.utc),
         }
     )
 
@@ -573,7 +573,7 @@ def log_event(
 
 
 def _since(days: int) -> datetime:
-    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    return datetime.now(timezone.utc) - timedelta(days=days)
 
 
 def get_top_jobs_by_applications(
@@ -715,24 +715,15 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
             "timestamp": {"$gte": since},
         }
     )
-
-    # Fallback: if MongoDB has no view events (e.g. Kafka pipeline is down),
-    # use the all-time views_count from MySQL so the funnel is never misleadingly 0.
-    if views == 0:
-        try:
-            _conn = get_connection()
-            try:
-                _cur = _conn.cursor()
-                _cur.execute(
-                    "SELECT views_count FROM jobs WHERE job_id = %s", (job_id,)
-                )
-                row = _cur.fetchone()
-                if row and row[0]:
-                    views = row[0]
-            finally:
-                _conn.close()
-        except Exception:
-            pass  # Non-fatal: keep views = 0 if MySQL also fails
+    pipeline_healthy = (
+        mongo_db.events.count_documents(
+            {
+                "event_type": "job.viewed",
+                "timestamp": {"$gte": since},
+            }
+        )
+        > 0
+    )
 
     saves = mongo_db.events.count_documents(
         {
@@ -774,6 +765,7 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
         "views": views,
         "saves": saves,
         "applications": applications,
+        "pipeline_healthy": pipeline_healthy,
         "view_to_save_pct": _pct(saves, views),
         "save_to_apply_pct": _pct(applications, saves),
         "view_to_apply_pct": _pct(applications, views),

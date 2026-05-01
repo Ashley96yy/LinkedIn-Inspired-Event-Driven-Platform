@@ -114,9 +114,16 @@ export interface Funnel {
   views: number;
   saves: number;
   applications: number;
+  pipeline_healthy?: boolean;
   view_to_save_pct?: number | null;
   save_to_apply_pct?: number | null;
   view_to_apply_pct?: number | null;
+}
+
+export interface GeoDistributionPoint {
+  city: string;
+  state: string;
+  applications: number;
 }
 
 export interface AiTaskSummary {
@@ -142,6 +149,16 @@ export interface AiTaskResult {
   status: string;
   shortlist: Array<Record<string, unknown>>;
   outreach_draft?: string | null;
+}
+
+export interface AiTaskListItem {
+  task_id: string;
+  task_type: string;
+  job_id: string;
+  status: string;
+  current_step?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface Thread {

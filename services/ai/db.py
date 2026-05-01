@@ -151,6 +151,38 @@ def get_task_trace(task_id: str) -> Optional[dict[str, Any]]:
     return doc
 
 
+def list_tasks_by_recruiter(recruiter_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    """List lightweight task traces for a recruiter, newest first."""
+    db = _get_db()
+    cursor = (
+        db[COLL_AI_TASK_TRACES]
+        .find(
+            {"recruiter_id": recruiter_id},
+            {
+                "_id": 0,
+                "task_id": 1,
+                "task_type": 1,
+                "job_id": 1,
+                "status": 1,
+                "current_step": 1,
+                "created_at": 1,
+                "updated_at": 1,
+            },
+        )
+        .sort([("updated_at", -1), ("created_at", -1)])
+        .limit(limit)
+    )
+    items: list[dict[str, Any]] = []
+    for doc in cursor:
+        item = dict(doc)
+        if item.get("created_at") is not None:
+            item["created_at"] = str(item["created_at"])
+        if item.get("updated_at") is not None:
+            item["updated_at"] = str(item["updated_at"])
+        items.append(item)
+    return items
+
+
 # ── ai_metrics (write-only) ──────────────────────────────────────────────────
 
 
