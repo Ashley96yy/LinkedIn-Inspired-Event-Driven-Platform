@@ -286,8 +286,8 @@ export function JobsPage() {
         </section>
       </section>
 
-      <aside className="sticky top-0 self-start overflow-y-auto max-lg:static">
-        <section className="linkedin-card min-h-full p-5">
+      <aside className="sticky top-0 self-start h-full min-h-0 overflow-hidden max-lg:static max-lg:h-auto">
+        <section className="linkedin-card h-full overflow-y-auto p-5">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold text-linkedin-text">Job detail</h2>

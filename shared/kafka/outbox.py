@@ -51,6 +51,7 @@ def _sweep_outbox(producer: KafkaProducer):
 
             # Fire event to Kafka
             from shared.events.event_types import TOPIC_FOR_EVENT
+
             topic = TOPIC_FOR_EVENT.get(row["event_type"], row["event_type"])
             producer.publish(topic, payload)
 

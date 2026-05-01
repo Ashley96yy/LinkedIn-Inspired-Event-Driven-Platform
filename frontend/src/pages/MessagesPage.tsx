@@ -133,6 +133,17 @@ export function MessagesPage() {
   }, [loadMessages, selectedThreadId, threads, session?.id]);
 
   useEffect(() => {
+    if (!session) return;
+    const interval = window.setInterval(() => {
+      void loadThreads();
+      if (selectedThreadId) {
+        void loadMessages(selectedThreadId);
+      }
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [loadMessages, loadThreads, selectedThreadId, session]);
+
+  useEffect(() => {
     const selectedThread = threads.find((thread) => thread.thread_id === selectedThreadId);
     if (selectedThread) {
       setReceiverId(otherParticipantId(selectedThread));
@@ -338,7 +349,6 @@ export function MessagesPage() {
                       <h3 className="text-sm font-bold text-linkedin-text">
                         {partnerId ? displayMember(partnerId) : (selectedThreadId ? "Saved Messages" : "New Conversation")}
                       </h3>
-                      <p className="text-[10px] font-bold uppercase text-linkedin-success">Online</p>
                     </div>
                   </div>
                 </header>

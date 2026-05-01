@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Search, UserCheck, UserMinus, UserPlus, Users } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { Feedback } from "../components/Feedback";
@@ -19,6 +19,7 @@ export function NetworkPage() {
   const [requests, setRequests] = useState<ConnectionRequest[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [searchResults, setSearchResults] = useState<MemberProfile[]>([]);
+  const [suggestedPeople, setSuggestedPeople] = useState<MemberProfile[]>([]);
   const [keyword, setKeyword] = useState("");
   const [memberProfiles, setMemberProfiles] = useState<Record<string, MemberProfile>>({});
   const [connecting, setConnecting] = useState<Record<string, boolean>>({});
@@ -65,6 +66,16 @@ export function NetworkPage() {
     [memberProfiles],
   );
 
+  const connectedIds = useMemo(
+    () =>
+      new Set(
+        connections.map((conn) =>
+          conn.member_a_id === session?.id ? conn.member_b_id : conn.member_a_id,
+        ),
+      ),
+    [connections, session?.id],
+  );
+
   useEffect(() => {
     void loadRequests();
   }, [loadRequests]);
@@ -72,12 +83,42 @@ export function NetworkPage() {
   useEffect(() => {
     const ids = [
       ...requests.map((r) => r.requester_id),
+      ...requests.map((r) => r.receiver_id),
       ...connections.flatMap((c) => [c.member_a_id, c.member_b_id]),
     ];
     void resolveProfiles(ids);
   // resolveProfiles intentionally omitted to avoid re-resolving on every profile load
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requests, connections]);
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    api
+      .searchMembers({ limit: 30, offset: 0 }, session.token)
+      .then((results) => {
+        if (cancelled) return;
+        const pendingTargets = new Set(
+          requests
+            .filter((r) => r.status === "pending")
+            .map((r) => (r.requester_id === session.id ? r.receiver_id : r.requester_id)),
+        );
+        setSuggestedPeople(
+          results.filter(
+            (member) =>
+              member.member_id !== session.id &&
+              !connectedIds.has(member.member_id) &&
+              !pendingTargets.has(member.member_id),
+          ),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setSuggestedPeople([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session, requests, connectedIds]);
 
   const respond = async (requestId: string, status: "accepted" | "rejected") => {
     if (!session) return;
@@ -101,11 +142,38 @@ export function NetworkPage() {
     setSearchBusy(true);
     setError(null);
     try {
+      const trimmedKeyword = keyword.trim();
       const results = await api.searchMembers(
         { keyword: keyword.trim(), limit: 10 },
         session.token,
       );
-      setSearchResults(results.filter((m) => m.member_id !== session.id));
+      const scoped = results.filter(
+        (m) =>
+          m.member_id !== session.id &&
+          !connectedIds.has(m.member_id) &&
+          !sentIds.has(m.member_id),
+      );
+      if (scoped.length > 0 || !trimmedKeyword) {
+        setSearchResults(scoped);
+        return;
+      }
+
+      // Fallback: backend keyword search may miss name matches on some datasets.
+      const fallbackPool = await api.searchMembers({ limit: 80, offset: 0 }, session.token);
+      const lower = trimmedKeyword.toLowerCase();
+      const fallback = fallbackPool.filter((member) => {
+        if (member.member_id === session.id) return false;
+        if (connectedIds.has(member.member_id) || sentIds.has(member.member_id)) return false;
+        const fullName = `${member.first_name ?? ""} ${member.last_name ?? ""}`
+          .trim()
+          .toLowerCase();
+        return (
+          fullName.includes(lower) ||
+          (member.headline ?? "").toLowerCase().includes(lower) ||
+          (member.location ?? "").toLowerCase().includes(lower)
+        );
+      });
+      setSearchResults(fallback.slice(0, 10));
     } catch (err) {
       setError(describeError(err));
     } finally {
@@ -123,6 +191,7 @@ export function NetworkPage() {
       await loadRequests();
       setSentIds((prev) => new Set([...prev, memberId]));
       setSearchResults((current) => current.filter((member) => member.member_id !== memberId));
+      setSuggestedPeople((current) => current.filter((member) => member.member_id !== memberId));
       setMessage("Connection request sent.");
     } catch (err) {
       setError(describeError(err));
@@ -240,18 +309,25 @@ export function NetworkPage() {
                 className="flex items-center justify-between gap-4 rounded-lg border border-linkedin-border p-4"
                 key={req.request_id}
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-linkedin-text">
-                    {displayMember(req.receiver_id)}
-                  </p>
-                  {req.message ? (
-                    <p className="mt-1 text-xs italic text-linkedin-muted">
-                      "{req.message}"
+                <div className="flex min-w-0 items-center gap-3">
+                  <MemberAvatar
+                    name={displayMember(req.receiver_id)}
+                    profile={memberProfiles[req.receiver_id]}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-linkedin-text">
+                      {displayMember(req.receiver_id)}
                     </p>
-                  ) : null}
-                  <p className="mt-1 text-xs text-linkedin-muted">
-                    Sent {formatDate(req.created_at)}
-                  </p>
+                    {req.message ? (
+                      <p className="mt-1 text-xs italic text-linkedin-muted">
+                        "{req.message}"
+                      </p>
+                    ) : null}
+                    <p className="mt-1 text-xs text-linkedin-muted">
+                      Sent {formatDate(req.created_at)}
+                    </p>
+                  </div>
                 </div>
                 <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold text-linkedin-muted">
                   Pending
@@ -298,6 +374,63 @@ export function NetworkPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      <section className="linkedin-card p-5">
+        <h2 className="mb-4 text-lg font-bold text-linkedin-text">People you may know</h2>
+        {suggestedPeople.length === 0 ? (
+          <EmptyState>No member suggestions available right now.</EmptyState>
+        ) : (
+          <div className="grid gap-3">
+            {suggestedPeople.slice(0, 8).map((member) => (
+              <div
+                className="flex items-center gap-3 rounded-lg border border-linkedin-border p-3"
+                key={member.member_id}
+              >
+                <MemberAvatar
+                  name={memberDisplayName(member)}
+                  profile={member}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-linkedin-text">
+                    {memberDisplayName(member)}
+                  </p>
+                  {member.headline ? (
+                    <p className="line-clamp-1 text-xs text-linkedin-muted">{member.headline}</p>
+                  ) : (
+                    <p className="line-clamp-1 text-xs text-linkedin-muted">
+                      {member.location ?? "LinkedIn member"}
+                    </p>
+                  )}
+                </div>
+                <button
+                  className="linkedin-secondary min-h-9 shrink-0 px-3 text-xs"
+                  disabled={connecting[member.member_id] || sentIds.has(member.member_id)}
+                  onClick={() => void connect(member.member_id)}
+                  type="button"
+                >
+                  {connecting[member.member_id] ? (
+                    <>
+                      <UserCheck className="h-4 w-4" />
+                      Sending…
+                    </>
+                  ) : sentIds.has(member.member_id) ? (
+                    <>
+                      <UserCheck className="h-4 w-4" />
+                      Pending
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="h-4 w-4" />
+                      Connect
+                    </>
+                  )}
+                </button>
+              </div>
+            ))}
           </div>
         )}
       </section>
