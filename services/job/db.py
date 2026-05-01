@@ -723,7 +723,9 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
             _conn = get_connection()
             try:
                 _cur = _conn.cursor()
-                _cur.execute("SELECT views_count FROM jobs WHERE job_id = %s", (job_id,))
+                _cur.execute(
+                    "SELECT views_count FROM jobs WHERE job_id = %s", (job_id,)
+                )
                 row = _cur.fetchone()
                 if row and row[0]:
                     views = row[0]
