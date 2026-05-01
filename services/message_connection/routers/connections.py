@@ -44,6 +44,10 @@ def create_connection_request(
         )
 
     cursor = mysql_conn.cursor(dictionary=True)
+    try:
+        mysql_conn.start_transaction()
+    except Exception as e:
+        logger.warning(f"Transaction already in progress in create: {e}")
 
     # Check if a connection already exists
     member_a = min(requester_id, request_data.receiver_id)
@@ -75,6 +79,65 @@ def create_connection_request(
     now = datetime.utcnow()
 
     try:
+
+        # Check if there is already a pending request from receiver to requester
+        cursor.execute(
+            """
+            SELECT request_id FROM connection_requests 
+            WHERE requester_id = %s AND receiver_id = %s AND status = 'pending'
+        """,
+            (request_data.receiver_id, requester_id),
+        )
+        existing_reverse_req = cursor.fetchone()
+
+        if existing_reverse_req:
+            # Auto-accept the existing request
+            reverse_req_id = existing_reverse_req["request_id"]
+            logger.info(
+                f"Auto-accepting mutual request {reverse_req_id} from {request_data.receiver_id} to {requester_id}"
+            )
+
+            cursor.execute(
+                "UPDATE connection_requests SET status = 'accepted', updated_at = %s WHERE request_id = %s",
+                (now, reverse_req_id),
+            )
+
+            member_a = min(requester_id, request_data.receiver_id)
+            member_b = max(requester_id, request_data.receiver_id)
+            connection_id = str(uuid.uuid4())
+            cursor.execute(
+                """
+                INSERT INTO connections 
+                (connection_id, member_a_id, member_b_id, created_at, updated_at) 
+                VALUES (%s, %s, %s, %s, %s)
+            """,
+                (connection_id, member_a, member_b, now, now),
+            )
+
+            save_outbox_event(
+                cursor=cursor,
+                aggregate_type=EntityType.CONNECTION,
+                aggregate_id=reverse_req_id,
+                event_type=EventType.CONNECTION_ACCEPTED,
+                payload={
+                    "requester_id": request_data.receiver_id,
+                    "receiver_id": requester_id,
+                    "accepted_at": now.isoformat() + "Z",
+                },
+            )
+
+            mysql_conn.commit()
+            return ConnectionRequestResponse(
+                request_id=reverse_req_id,
+                requester_id=request_data.receiver_id,
+                receiver_id=requester_id,
+                status="accepted",
+                message=request_data.message,
+                created_at=now,
+                updated_at=now,
+            )
+
+        # Normal request creation
         cursor.execute(
             """
             INSERT INTO connection_requests 
@@ -135,10 +198,16 @@ def update_connection_request(
     if update_data.status not in ["accepted", "rejected", "withdrawn"]:
         raise HTTPException(status_code=400, detail="Invalid status.")
 
+    try:
+        mysql_conn.start_transaction()
+    except Exception as e:
+        # If transaction already started, we continue
+        logger.warning(f"Transaction already in progress: {e}")
+
     cursor = mysql_conn.cursor(dictionary=True)
     cursor.execute(
         """
-        SELECT * FROM connection_requests WHERE request_id = %s
+        SELECT * FROM connection_requests WHERE request_id = %s FOR UPDATE
     """,
         (request_id,),
     )
@@ -146,10 +215,12 @@ def update_connection_request(
 
     if not req:
         cursor.close()
+        mysql_conn.rollback()
         raise HTTPException(status_code=404, detail="Connection request not found.")
 
     if req["status"] != "pending":
         cursor.close()
+        mysql_conn.rollback()
         raise HTTPException(
             status_code=400, detail=f"Request is already {req['status']}."
         )
@@ -172,7 +243,6 @@ def update_connection_request(
     now = datetime.utcnow()
 
     try:
-        mysql_conn.start_transaction()
         cursor.execute(
             "UPDATE connection_requests SET status = %s, updated_at = %s WHERE request_id = %s",
             (update_data.status, now, request_id),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Briefcase, MessageCircle, Search, Users } from "lucide-react";
+import { Briefcase, MessageCircle, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BarChart, MetricTile } from "../components/Charts";
 import { EmptyState } from "../components/EmptyState";
@@ -36,7 +36,6 @@ export function MemberHomePage() {
   const [dashboard, setDashboard] = useState<MemberDashboard | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
-  const [people, setPeople] = useState<MemberProfile[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const profile = session?.profile ?? null;
@@ -46,17 +45,15 @@ export function MemberHomePage() {
     setBusy(true);
     setMessage(null);
     try {
-      const [dashboardResult, jobsResult, applicationsResult, peopleResult] =
+      const [dashboardResult, jobsResult, applicationsResult] =
         await Promise.all([
           api.memberDashboard(session.id, session.token),
           api.searchJobs({ limit: 6, offset: 0 }),
           api.applicationsByMember(session.id, session.token),
-          api.searchMembers({ limit: 8, offset: 0 }, session.token),
         ]);
       setDashboard(dashboardResult);
       setJobs(jobsResult);
       setApplications(applicationsResult.items);
-      setPeople(peopleResult.filter((person) => person.member_id !== session.id));
     } catch (error) {
       setMessage(describeError(error));
     } finally {
@@ -195,46 +192,6 @@ export function MemberHomePage() {
         </section>
 
         <BarChart title="Application status" data={statusData} />
-      </section>
-
-      <section className="linkedin-card p-5">
-        <div className="flex items-center gap-3">
-          <Users className="h-6 w-6 text-linkedin-teal" />
-          <h2 className="text-xl font-bold text-linkedin-text">
-            People you may know
-          </h2>
-        </div>
-        <div className="mt-4 grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
-          {people.map((person) => (
-            <article
-              className="rounded-lg border border-linkedin-border bg-white p-4"
-              key={person.member_id}
-            >
-              <div className="flex items-center gap-3">
-                <MemberAvatar profile={person} />
-                <div className="min-w-0">
-                  <h3 className="truncate font-bold text-linkedin-text">
-                    {memberDisplayName(person)}
-                  </h3>
-                  <p className="truncate text-sm font-semibold text-linkedin-muted">
-                    {person.headline ?? person.location ?? "LinkedIn member"}
-                  </p>
-                </div>
-              </div>
-              <Link
-                className="linkedin-secondary mt-4 min-h-10 w-full px-4"
-                to={`/messages?member=${person.member_id}`}
-              >
-                Message
-              </Link>
-            </article>
-          ))}
-          {people.length === 0 ? (
-            <div className="col-span-full">
-              <EmptyState>No member suggestions returned yet.</EmptyState>
-            </div>
-          ) : null}
-        </div>
       </section>
     </div>
   );
