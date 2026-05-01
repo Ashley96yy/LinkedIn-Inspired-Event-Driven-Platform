@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 try:
     from dotenv import load_dotenv
+
     load_dotenv()
 except ImportError:
     pass
@@ -29,38 +30,73 @@ MYSQL_HOST = os.getenv("MYSQL_HOST", "127.0.0.1")
 MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3307"))
 MYSQL_USER = os.getenv("MYSQL_USER", "root")
 MYSQL_PASS = os.getenv("MYSQL_ROOT_PASSWORD", "root")
-MYSQL_DB   = os.getenv("MYSQL_DATABASE", "linkedin_distributed_systems")
+MYSQL_DB = os.getenv("MYSQL_DATABASE", "linkedin_distributed_systems")
 MONGO_HOST = os.getenv("MONGO_HOST", "localhost")
 MONGO_PORT = int(os.getenv("MONGO_PORT", "27017"))
-MONGO_DB   = os.getenv("MONGO_DATABASE", "linkedin_distributed_systems")
+MONGO_DB = os.getenv("MONGO_DATABASE", "linkedin_distributed_systems")
 
 N_RECRUITERS = 50
-N_JOBS       = 200
-N_MEMBERS    = 300
-N_APPS       = 500
-N_CONN_REQS  = 400
-N_THREADS    = 100
-N_MESSAGES   = 500
+N_JOBS = 200
+N_MEMBERS = 300
+N_APPS = 500
+N_CONN_REQS = 400
+N_THREADS = 100
+N_MESSAGES = 500
 
 SKILLS_POOL = [
-    "Python","Java","React","Node.js","AWS","Docker","Kubernetes",
-    "SQL","MongoDB","Redis","Machine Learning","Data Science","TypeScript",
-    "Go","Rust","C++","DevOps","CI/CD","GraphQL","REST APIs",
+    "Python",
+    "Java",
+    "React",
+    "Node.js",
+    "AWS",
+    "Docker",
+    "Kubernetes",
+    "SQL",
+    "MongoDB",
+    "Redis",
+    "Machine Learning",
+    "Data Science",
+    "TypeScript",
+    "Go",
+    "Rust",
+    "C++",
+    "DevOps",
+    "CI/CD",
+    "GraphQL",
+    "REST APIs",
 ]
-INDUSTRIES   = ["Technology","Finance","Healthcare","Retail","Education","Media","Consulting"]
-WORK_MODES   = ["remote","hybrid","onsite"]
-EMP_TYPES    = ["full_time","part_time","contract","internship"]
-APP_STATUSES = ["submitted","reviewing","interview","offer","rejected"]
+INDUSTRIES = [
+    "Technology",
+    "Finance",
+    "Healthcare",
+    "Retail",
+    "Education",
+    "Media",
+    "Consulting",
+]
+WORK_MODES = ["remote", "hybrid", "onsite"]
+EMP_TYPES = ["full_time", "part_time", "contract", "internship"]
+APP_STATUSES = ["submitted", "reviewing", "interview", "offer", "rejected"]
 
-def uid(): return str(uuid.uuid4())
+
+def uid():
+    return str(uuid.uuid4())
+
+
 def rand_dt(days_back=180):
-    return (datetime.now(timezone.utc) - timedelta(seconds=random.randint(0, days_back * 86400))).strftime("%Y-%m-%d %H:%M:%S")
+    return (
+        datetime.now(timezone.utc)
+        - timedelta(seconds=random.randint(0, days_back * 86400))
+    ).strftime("%Y-%m-%d %H:%M:%S")
+
 
 # ── MySQL ─────────────────────────────────────────────────────────────────────
 print(f"Connecting to MySQL {MYSQL_HOST}:{MYSQL_PORT}/{MYSQL_DB} …")
 conn = mysql.connector.connect(
-    host=MYSQL_HOST, port=MYSQL_PORT,
-    user=MYSQL_USER, password=MYSQL_PASS,
+    host=MYSQL_HOST,
+    port=MYSQL_PORT,
+    user=MYSQL_USER,
+    password=MYSQL_PASS,
     database=MYSQL_DB,
 )
 cur = conn.cursor()
@@ -71,21 +107,28 @@ recruiter_ids = []
 for _ in range(N_RECRUITERS):
     rid = uid()
     recruiter_ids.append(rid)
-    cur.execute("""
+    cur.execute(
+        """
         INSERT IGNORE INTO recruiters
           (recruiter_id, first_name, last_name, email, password_hash,
            company_name, company_industry, company_size, company_website,
            phone, created_at)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (
-        rid, fake.first_name(), fake.last_name(),
-        fake.unique.email(),
-        "$2b$12$FAKEHASH000000000000000000000000000000000000000000000000",
-        fake.company(), random.choice(INDUSTRIES),
-        random.choice(["1-10","11-50","51-200","201-500","500+"]),
-        fake.url(), fake.phone_number()[:20],
-        rand_dt(),
-    ))
+    """,
+        (
+            rid,
+            fake.first_name(),
+            fake.last_name(),
+            fake.unique.email(),
+            "$2b$12$FAKEHASH000000000000000000000000000000000000000000000000",
+            fake.company(),
+            random.choice(INDUSTRIES),
+            random.choice(["1-10", "11-50", "51-200", "201-500", "500+"]),
+            fake.url(),
+            fake.phone_number()[:20],
+            rand_dt(),
+        ),
+    )
 conn.commit()
 print(f"    ✓ {N_RECRUITERS} recruiters")
 
@@ -93,10 +136,22 @@ print(f"    ✓ {N_RECRUITERS} recruiters")
 print(f"[2/5] Seeding {N_JOBS} jobs …")
 job_ids = []
 job_titles = [
-    "Software Engineer","Senior Software Engineer","Staff Engineer","Data Scientist",
-    "Product Manager","DevOps Engineer","ML Engineer","Frontend Developer",
-    "Backend Developer","Full Stack Developer","Engineering Manager","QA Engineer",
-    "Solutions Architect","Security Engineer","Data Analyst","Cloud Engineer",
+    "Software Engineer",
+    "Senior Software Engineer",
+    "Staff Engineer",
+    "Data Scientist",
+    "Product Manager",
+    "DevOps Engineer",
+    "ML Engineer",
+    "Frontend Developer",
+    "Backend Developer",
+    "Full Stack Developer",
+    "Engineering Manager",
+    "QA Engineer",
+    "Solutions Architect",
+    "Security Engineer",
+    "Data Analyst",
+    "Cloud Engineer",
 ]
 for _ in range(N_JOBS):
     jid = uid()
@@ -106,28 +161,34 @@ for _ in range(N_JOBS):
     sal_max = sal_min + random.randint(20, 60) * 1000
     city = fake.city()
     state = fake.state_abbr()
-    cur.execute("""
+    cur.execute(
+        """
         INSERT IGNORE INTO jobs
           (job_id, recruiter_id, title, description, location, employment_type,
            work_mode, industry, skills_required, status,
            salary_min, salary_max, salary_currency,
            applicants_count, views_count, created_at)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (
-        jid, random.choice(recruiter_ids),
-        random.choice(job_titles),
-        fake.paragraph(nb_sentences=5),
-        f"{city}, {state}",
-        random.choice(EMP_TYPES),
-        random.choice(WORK_MODES),
-        random.choice(INDUSTRIES),
-        json.dumps(skills),
-        random.choice(["open","open","open","closed"]),
-        sal_min, sal_max, "USD",
-        random.randint(0, 80),
-        random.randint(10, 500),
-        rand_dt(),
-    ))
+    """,
+        (
+            jid,
+            random.choice(recruiter_ids),
+            random.choice(job_titles),
+            fake.paragraph(nb_sentences=5),
+            f"{city}, {state}",
+            random.choice(EMP_TYPES),
+            random.choice(WORK_MODES),
+            random.choice(INDUSTRIES),
+            json.dumps(skills),
+            random.choice(["open", "open", "open", "closed"]),
+            sal_min,
+            sal_max,
+            "USD",
+            random.randint(0, 80),
+            random.randint(10, 500),
+            rand_dt(),
+        ),
+    )
 conn.commit()
 print(f"    ✓ {N_JOBS} jobs")
 
@@ -140,25 +201,30 @@ for _ in range(N_MEMBERS):
     skills = random.sample(SKILLS_POOL, random.randint(3, 7))
     city = fake.city()
     state = fake.state_abbr()
-    cur.execute("""
+    cur.execute(
+        """
         INSERT IGNORE INTO members
           (member_id, first_name, last_name, email, password_hash,
            headline, about, location, skills, phone,
            profile_views, connections_count, created_at)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (
-        mid, fake.first_name(), fake.last_name(),
-        fake.unique.email(),
-        "$2b$12$FAKEHASH000000000000000000000000000000000000000000000000",
-        fake.job(),
-        fake.paragraph(nb_sentences=3),
-        f"{city}, {state}",
-        json.dumps(skills),
-        fake.phone_number()[:20],
-        random.randint(0, 200),
-        random.randint(0, 100),
-        rand_dt(),
-    ))
+    """,
+        (
+            mid,
+            fake.first_name(),
+            fake.last_name(),
+            fake.unique.email(),
+            "$2b$12$FAKEHASH000000000000000000000000000000000000000000000000",
+            fake.job(),
+            fake.paragraph(nb_sentences=3),
+            f"{city}, {state}",
+            json.dumps(skills),
+            fake.phone_number()[:20],
+            random.randint(0, 200),
+            random.randint(0, 100),
+            rand_dt(),
+        ),
+    )
 conn.commit()
 print(f"    ✓ {N_MEMBERS} members")
 
@@ -174,20 +240,25 @@ while app_count < N_APPS and attempts < N_APPS * 5:
     if (mid, jid) in used_pairs:
         continue
     used_pairs.add((mid, jid))
-    cur.execute("""
+    cur.execute(
+        """
         INSERT IGNORE INTO applications
           (application_id, job_id, member_id, status, idempotency_key,
            cover_letter, resume_text, created_at, updated_at)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (
-        uid(), jid, mid,
-        random.choice(APP_STATUSES),
-        uid(),
-        fake.paragraph(nb_sentences=2) if random.random() > 0.4 else None,
-        fake.paragraph(nb_sentences=4),
-        rand_dt(90),
-        rand_dt(30),
-    ))
+    """,
+        (
+            uid(),
+            jid,
+            mid,
+            random.choice(APP_STATUSES),
+            uid(),
+            fake.paragraph(nb_sentences=2) if random.random() > 0.4 else None,
+            fake.paragraph(nb_sentences=4),
+            rand_dt(90),
+            rand_dt(30),
+        ),
+    )
     app_count += 1
 conn.commit()
 print(f"    ✓ {app_count} applications")
@@ -206,20 +277,32 @@ while req_count < N_CONN_REQS and attempts < N_CONN_REQS * 5:
         continue
     used_conn_pairs.add(pair)
     rid = uid()
-    status = random.choice(["pending","pending","accepted","rejected"])
-    cur.execute("""
+    status = random.choice(["pending", "pending", "accepted", "rejected"])
+    cur.execute(
+        """
         INSERT IGNORE INTO connection_requests
           (request_id, requester_id, receiver_id, status, message, created_at, updated_at)
         VALUES (%s,%s,%s,%s,%s,%s,%s)
-    """, (rid, a, b, status,
-          fake.sentence() if random.random() > 0.6 else None,
-          rand_dt(), rand_dt(30)))
+    """,
+        (
+            rid,
+            a,
+            b,
+            status,
+            fake.sentence() if random.random() > 0.6 else None,
+            rand_dt(),
+            rand_dt(30),
+        ),
+    )
     if status == "accepted":
-        cur.execute("""
+        cur.execute(
+            """
             INSERT IGNORE INTO connections
               (connection_id, member_a_id, member_b_id, created_at)
             VALUES (%s,%s,%s,%s)
-        """, (uid(), a, b, rand_dt()))
+        """,
+            (uid(), a, b, rand_dt()),
+        )
         conn_count += 1
     req_count += 1
 conn.commit()
@@ -242,12 +325,14 @@ for _ in range(N_THREADS):
     tid = uid()
     participants = random.sample(member_ids, 2)
     thread_map[tid] = participants
-    thread_docs.append({
-        "thread_id": tid,
-        "participant_ids": participants,
-        "created_at": rand_dt(),
-        "updated_at": rand_dt(30),
-    })
+    thread_docs.append(
+        {
+            "thread_id": tid,
+            "participant_ids": participants,
+            "created_at": rand_dt(),
+            "updated_at": rand_dt(30),
+        }
+    )
 
 for _ in range(N_MESSAGES):
     tid = random.choice(list(thread_map.keys()))
@@ -255,14 +340,16 @@ for _ in range(N_MESSAGES):
     sender, receiver = participants[0], participants[1]
     if random.random() > 0.5:
         sender, receiver = receiver, sender
-    message_docs.append({
-        "message_id": uid(),
-        "thread_id": tid,
-        "sender_id": sender,
-        "receiver_id": receiver,
-        "text": fake.sentence(nb_words=random.randint(5, 20)),
-        "timestamp": rand_dt(60),
-    })
+    message_docs.append(
+        {
+            "message_id": uid(),
+            "thread_id": tid,
+            "sender_id": sender,
+            "receiver_id": receiver,
+            "text": fake.sentence(nb_words=random.randint(5, 20)),
+            "timestamp": rand_dt(60),
+        }
+    )
 
 if thread_docs:
     db_mongo.threads.insert_many(thread_docs)
