@@ -708,23 +708,13 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
     mongo_db = _get_mongo_db()
     since = _since(window_days)
 
-    views = mongo_db.events.count_documents(
+    event_views = mongo_db.events.count_documents(
         {
             "event_type": "job.viewed",
             "entity.entity_id": job_id,
             "timestamp": {"$gte": since},
         }
     )
-    pipeline_healthy = (
-        mongo_db.events.count_documents(
-            {
-                "event_type": "job.viewed",
-                "timestamp": {"$gte": since},
-            }
-        )
-        > 0
-    )
-
     saves = mongo_db.events.count_documents(
         {
             "event_type": "job.saved",
@@ -733,12 +723,16 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
         }
     )
 
+    stored_views = 0
     applications = 0
     last_error: Optional[Exception] = None
     for _ in range(2):
         conn = get_connection()
         try:
             cursor = conn.cursor()
+            cursor.execute("SELECT views_count FROM jobs WHERE job_id = %s", (job_id,))
+            job_row = cursor.fetchone()
+            stored_views = job_row[0] if job_row else 0
             cursor.execute(
                 "SELECT COUNT(*) FROM applications WHERE job_id = %s AND created_at >= %s",
                 (job_id, since),
@@ -755,6 +749,9 @@ def get_funnel(job_id: str, window_days: int = 30) -> Dict[str, Any]:
             conn.close()
     if last_error:
         raise last_error
+
+    views = max(event_views, stored_views)
+    pipeline_healthy = event_views >= stored_views
 
     def _pct(num, denom):
         return round(num / denom * 100, 1) if denom else None

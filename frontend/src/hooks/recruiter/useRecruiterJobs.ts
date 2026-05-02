@@ -73,6 +73,26 @@ export function useRecruiterJobs() {
     void loadJobs();
   }, [loadJobs]);
 
+  useEffect(() => {
+    function refreshIfVisible() {
+      if (document.visibilityState === "visible") {
+        void loadJobs();
+      }
+    }
+
+    function refreshOnFocus() {
+      void loadJobs();
+    }
+
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    window.addEventListener("focus", refreshOnFocus);
+
+    return () => {
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+      window.removeEventListener("focus", refreshOnFocus);
+    };
+  }, [loadJobs]);
+
   return {
     jobs,
     setJobs,

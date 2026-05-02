@@ -75,15 +75,19 @@ export function JobsPage() {
       try {
         const result = await api.searchJobs(cleanFilters(filters));
         setJobs(result);
-        setSelectedJob(result[0] ?? null);
-        if (result[0]) setSearchParams({ job: result[0].job_id });
+        if (result[0]) {
+          setSearchParams({ job: result[0].job_id });
+          await loadJob(result[0].job_id);
+        } else {
+          setSelectedJob(null);
+        }
       } catch (searchError) {
         setError(describeError(searchError));
       } finally {
         setBusy(false);
       }
     },
-    [filters, setSearchParams],
+    [filters, loadJob, setSearchParams],
   );
 
   useEffect(() => {
@@ -112,10 +116,10 @@ export function JobsPage() {
   }, [selectedJob, session]);
 
   const chooseJob = (job: Job) => {
-    setSelectedJob(job);
     setSearchParams({ job: job.job_id });
     setMessage(null);
     setError(null);
+    void loadJob(job.job_id);
   };
 
   const apply = async () => {

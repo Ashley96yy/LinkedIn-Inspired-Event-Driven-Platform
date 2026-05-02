@@ -96,6 +96,30 @@ export function DashboardPage() {
     void loadDashboard();
   }, [loadDashboard]);
 
+  useEffect(() => {
+    function refreshSelectedJobMetrics() {
+      void loadDashboard();
+      if (selectedJobId) {
+        void loadFunnel(selectedJobId);
+        void loadGeo(selectedJobId);
+      }
+    }
+
+    function refreshIfVisible() {
+      if (document.visibilityState === "visible") {
+        refreshSelectedJobMetrics();
+      }
+    }
+
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    window.addEventListener("focus", refreshSelectedJobMetrics);
+
+    return () => {
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+      window.removeEventListener("focus", refreshSelectedJobMetrics);
+    };
+  }, [loadDashboard, loadFunnel, loadGeo, selectedJobId]);
+
   const topJobsChartData = useMemo(
     () =>
       (dashboard?.top_jobs_by_applications ?? []).map((item) => ({
@@ -190,14 +214,6 @@ export function DashboardPage() {
             </select>
           </label>
         </div>
-
-        {funnel && funnel.pipeline_healthy === false ? (
-          <div className="mb-4">
-            <span className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
-              Event pipeline unhealthy — view counts may be incomplete.
-            </span>
-          </div>
-        ) : null}
 
         {funnel ? (
           <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
